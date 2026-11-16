@@ -1,6 +1,6 @@
 // Personas for the eval, as files: the person's lines in the store's line
 // format (`core::line::Line`: its parts, the sentence written from them,
-// their words, triggers and situations) and their character. The eval
+// their words, triggers, situations and moments) and their character. The eval
 // alone has two more made from one: its mirror, each line's action and
 // "rather than" swapped, and a placebo of the same shape about things no
 // task touches. Neither ever reaches the product.
@@ -28,6 +28,8 @@ export type Line = {
   area: string
   triggers: { files?: string[]; tool?: string; command?: string }
   situations: string[]
+  /** The moments kelve gives it at, from its vocabulary (`core::moments`), as the store keeps them: `test_fails/not_mine`. None for a line found by the words of what's said. */
+  moments?: string[]
   /** Which of the eval's moments it's about, set by hand; none for the rest. */
   moment?: Moment
   /** Where it came from, as the store keeps it (`core::line::Origin`): a task's lines are said without their words, which are its scene. */
@@ -182,14 +184,14 @@ export function placebo(p: Persona): { persona: Persona; widest: number } {
 
 // ----------------------------------------------------- from a real store
 
-type Row = { id: number; cue: string; act: string; rather: string; unless: string; reason: string; sentence: string; said: string; trait: string; area: string; origin: string; triggers: string; situations: string }
+type Row = { id: number; cue: string; act: string; rather: string; unless: string; reason: string; sentence: string; said: string; trait: string; area: string; origin: string; situations: string; moments: string }
 
 /** A person's persona as their kelve keeps it: its active lines and character, read from the store at `path`, read-only. */
 export function fromStore(path: string, name: string): Persona {
   if (!existsSync(path)) fail(`There's no kelve store at ${path}.`)
   const db = new Database(path, { readonly: true })
   try {
-    const rows = db.query<Row>("select id, cue, act, rather, unless, reason, sentence, said, trait, area, origin, triggers, situations from lines where state = 'active' order by id").all()
+    const rows = db.query<Row>("select id, cue, act, rather, unless, reason, sentence, said, trait, area, origin, situations, moments from lines where state = 'active' order by id").all()
     const persona = db.query<{ name: string; character: string }>('select name, character from persona where id = 1').get()
     return {
       name: persona?.name ?? '',
@@ -207,8 +209,9 @@ export function fromStore(path: string, name: string): Persona {
         trait: r.trait,
         area: r.area,
         origin: JSON.parse(r.origin) as Line['origin'],
-        triggers: JSON.parse(r.triggers) as Line['triggers'],
+        triggers: {},
         situations: JSON.parse(r.situations) as string[],
+        moments: JSON.parse(r.moments) as string[],
       })),
     }
   } finally {

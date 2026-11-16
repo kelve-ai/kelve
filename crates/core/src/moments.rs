@@ -26,7 +26,7 @@ use crate::session::{Ended, Event, Kind};
 
 mod written;
 
-pub use written::{Logged, Placed, in_flow, in_session, of_cue, triggers};
+pub use written::{Logged, Placed, in_flow, in_session, of_cue};
 
 /// A moment a line can be given at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -461,9 +461,14 @@ pub fn at(agent: Agent, m: &crate::hook::Moment, state: &State, intents: &[Inten
             }
         }
         E::AfterTool => match verb {
-            Some(Verb::Hand) => out.push(ReportBack),
             // Where the agent takes nothing before a tool, the moment
-            // before it comes just after.
+            // before it comes just after: handing work off too.
+            Some(Verb::Hand) => {
+                out.push(ReportBack);
+                if !before_tools {
+                    out.push(HandOff);
+                }
+            }
             Some(Verb::Edit) if !before_tools && state.changed_in_turn.is_empty() => {
                 out.push(BeforeFirstChange)
             }

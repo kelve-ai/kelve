@@ -16,8 +16,8 @@ export const CLAUDE_EVENTS = Object.keys(JSON.parse(readFileSync(join(repo, 'cra
 /** What the hook printed, how it ended, how long it took, and the text the agent's model reads from it. */
 export type Said = { out: string; err: string; code: number; ms: number; text: string; refused: boolean }
 
-/** A gift kept in the store's `given`: a line (or the character, line null) said to an agent or subagent, and how. */
-export type Gift = { rowid: number; session: string; subagent: string; line: number | null; moment: string; calls: number }
+/** A gift kept in the store's `given`: a line (or a piece of the character, line null) said to an agent or subagent, at which moment and in which form (`listed`, `whole` or `short`; `core`, `voice` or `key/…` for the character). */
+export type Gift = { rowid: number; session: string; subagent: string; line: number | null; moment: string; form: string; calls: number }
 
 export type Kelve = {
   dir: string
@@ -88,10 +88,10 @@ export function load(k: Kelve, p: Persona | null): Map<string, number> {
     for (const l of p?.lines ?? []) {
       const r = db
         .query(
-          `insert into lines (cue, act, rather, unless, reason, sentence, said, trait, area, origin, triggers, situations, made)
+          `insert into lines (cue, act, rather, unless, reason, sentence, said, trait, area, origin, situations, moments, made)
            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(l.when, l.act, l.rather, l.unless, l.reason, l.sentence, JSON.stringify(l.said), l.trait, l.area, JSON.stringify(l.origin ?? { kind: 'unknown' }), JSON.stringify(l.triggers), JSON.stringify(l.situations), Date.now() - 60_000)
+        .run(l.when, l.act, l.rather, l.unless, l.reason, l.sentence, JSON.stringify(l.said), l.trait, l.area, JSON.stringify(l.origin ?? { kind: 'unknown' }), JSON.stringify(l.situations), JSON.stringify(l.moments ?? []), Date.now() - 60_000)
       ids.set(l.key, Number(r.lastInsertRowid))
     }
   })()
@@ -99,9 +99,9 @@ export function load(k: Kelve, p: Persona | null): Map<string, number> {
   return ids
 }
 
-/** Gifts kept after the one numbered `after`. */
+/** Gifts kept after the one numbered `after`: what was given, never when kelve first saw a session or one compacted. */
 export function gifts(db: Database, after = 0): Gift[] {
-  return db.query<Gift>('select rowid, session, subagent, line, moment, calls from given where rowid > ? and moment != ? order by rowid').all(after, 'began')
+  return db.query<Gift>("select rowid, session, subagent, line, moment, form, calls from given where rowid > ? and form != '' order by rowid").all(after)
 }
 
 /** The newest gift's number. */

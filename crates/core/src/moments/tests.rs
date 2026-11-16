@@ -374,6 +374,13 @@ fn where_an_agent_takes_nothing_before_a_tool_the_moment_comes_just_after() {
         of_agent(Agent::Cursor, "postToolUse", wrote, &fresh),
         ["before_first_change"]
     );
+    // Handing a helper work, there, as it reports back.
+    let handed = json!({ "conversation_id": "k", "cwd": "/w", "tool_name": "Task",
+        "tool_input": { "prompt": "Find the routes" }, "tool_output": "Found 4." });
+    assert_eq!(
+        of_agent(Agent::Cursor, "postToolUse", handed, &fresh),
+        ["report_back", "hand_off"]
+    );
 }
 
 #[test]

@@ -3,18 +3,24 @@
 //! through kelve's MCP server (`ask`), chosen and said by `core::persona`.
 //! Both read and write the store themselves, whether kelve's service is
 //! running or not: `kelve moment` and `kelve mcp` call here with a
-//! connection of their own (`store::open_for_agent`). What each agent and
-//! subagent of a session was given is kept, so each line is said to each
-//! once, and again after it compacts. And the persona as the app shows it
-//! (`view`, `line_view`). Private: a persona is never written to a file and never leaves
-//! the person's computer.
+//! connection of their own (`store::open_for_agent`). What each event is in
+//! kelve's vocabulary of moments is read from the session log before the
+//! event is kept (`moments::now`); the words of a moment are matched to the
+//! lines and the character's keys by meaning (`matching::find`). What each
+//! agent and helper of a session was given is kept, at which moment and in
+//! which form, so a line comes back whole once and short after, never
+//! within its cool-down. And the persona as the app shows it (`view`,
+//! `line_view`). Private: a persona is never written to a file and never
+//! leaves the person's computer.
 
 use std::path::{Path, PathBuf};
 
 use kelve_core::agents::{Agent, Moment as At};
+use kelve_core::character::Spoken;
 use kelve_core::hook::Moment;
 use kelve_core::line::{Line, Origin};
-use kelve_core::persona::{self, When};
+use kelve_core::moments::Moment as Vocab;
+use kelve_core::persona::{self, Now, When};
 use kelve_core::session::{Ended, Kind};
 use kelve_core::views::{AreaLines, LineView, PersonaView};
 use kelve_store::session_log::{self, NewEvent};
@@ -32,27 +38,45 @@ pub struct Said {
     pub refuse: bool,
 }
 
-/// What kelve does at a moment of the agent's work: keeps what the session
-/// log keeps of it; then, while the persona has lines or a character and
-/// is on in this agent, says what applies, keeps that it did, and gives it
-/// back to say. For an agent
-/// that can't be given text then (Antigravity), it's kept for its next
-/// call to its model instead.
+/// What kelve does at a moment of the agent's work: reads what the event
+/// is in kelve's vocabulary from the session as it was before it; keeps
+/// what the session log keeps of it; then, while the persona has lines or
+/// a character and is on in this agent, says what applies, keeps that it
+/// did, and gives it back to say. For an agent that can't be given text
+/// then (Antigravity), it's kept for its next call to its model instead.
 pub async fn at_moment(conn: &mut Conn, agent: Agent, m: &Moment) -> Result<Said> {
     let session = m.session.trim();
     if session.is_empty() {
         return Ok(Said::default());
     }
     let cwd = at_home(&m.cwd).display().to_string();
-    keep(conn, agent, session, &cwd, m).await?;
     let by = m.by.as_deref().filter(|b| !b.is_empty());
+    let off = crate::settings::Settings::read(conn)
+        .await?
+        .off
+        .iter()
+        .any(|o| o == agent.name());
+    let speaking = m.what != "logged" && !off && store::is_on(conn).await?;
+    // What the event is, from the session before it: so read before it's
+    // kept in the log.
+    let now = if speaking {
+        crate::moments::now(conn, agent, m).await?
+    } else {
+        Vec::new()
+    };
+    keep(conn, agent, session, &cwd, m).await?;
     match m.what.as_str() {
         "logged" => return Ok(Said::default()),
         "hand" => {
-            let brief = m.text.as_deref().unwrap_or_default();
-            moments::keep_brief(conn, session, m.kind.as_deref().unwrap_or_default(), brief)
-                .await?;
-            return Ok(Said::default());
+            if agent.speaks_at(At::SubagentStart)
+                && let Some(brief) = m.text.as_deref()
+            {
+                moments::keep_brief(conn, session, m.kind.as_deref().unwrap_or_default(), brief)
+                    .await?;
+            }
+            if !agent.speaks_at(At::BeforeTool) {
+                return Ok(Said::default());
+            }
         }
         _ => {}
     }
@@ -61,13 +85,8 @@ pub async fn at_moment(conn: &mut Conn, agent: Agent, m: &Moment) -> Result<Said
     } else {
         Vec::new()
     };
-    let off = crate::settings::Settings::read(conn)
-        .await?
-        .off
-        .iter()
-        .any(|o| o == agent.name());
-    let staged = if !off && store::is_on(conn).await? {
-        stage(conn, agent, m, session, by, &cwd).await?
+    let staged = if speaking {
+        stage(conn, agent, m, session, by, &cwd, &now).await?
     } else {
         String::new()
     };
@@ -86,83 +105,32 @@ pub async fn at_moment(conn: &mut Conn, agent: Agent, m: &Moment) -> Result<Said
     })
 }
 
-/// Which of the stage's moments the hook's is, if it says anything there,
-/// with the session log read where it decides: a command that failed
-/// twice; else a test run that failed before the agent changed any test.
-async fn when(
-    conn: &mut Conn,
-    agent: Agent,
-    m: &Moment,
-    session: &str,
-    by: Option<&str>,
-) -> Result<Option<When>> {
-    Ok(Some(match m.what.as_str() {
+/// Where in the agent's work the hook's event is, as the stage reads it,
+/// if it says anything there. After a tool, only where the agent takes
+/// nothing before one: the moments before it come then. The first request
+/// to its model of a turn, where that carries the person's message, is
+/// their message.
+fn when(agent: Agent, m: &Moment, now: &[Vocab]) -> Option<When> {
+    Some(match m.what.as_str() {
         "start" => When::Start,
         "compacted" => When::Compacted,
         "subagent" => When::Subagent,
         "prompt" => When::Prompt,
-        "before" => When::Tool,
+        "before" | "hand" | "failed" | "back" => When::Tool,
         "read" | "edit" | "ran" if !agent.speaks_at(At::BeforeTool) => When::Tool,
-        "failed" if failed_twice(conn, session, by, m.command.as_deref()).await? => When::Stuck,
-        "failed"
-            if m.command.as_deref().is_some_and(persona::runs_tests)
-                && !changed_a_test(conn, agent, session, by).await? =>
-        {
-            When::Red
-        }
+        "next" if now.contains(&Vocab::Message) => When::Prompt,
         "next" => When::Step,
         "plan" => When::Plan,
         "question" => When::Question,
         "end" if !m.again => When::End,
-        _ => return Ok(None),
-    }))
+        _ => return None,
+    })
 }
 
-/// Whether the agent (or subagent) changed a test file in this session, by
-/// the session log: a test going red after that is likely its own.
-async fn changed_a_test(
-    conn: &mut Conn,
-    agent: Agent,
-    session: &str,
-    by: Option<&str>,
-) -> Result<bool> {
-    let events = session_log::from(conn, session, by, 0).await?;
-    Ok(persona::changed_a_test(agent, &events))
-}
-
-/// Whether the command that just failed failed before in the agent's turn:
-/// it's been run twice, and failed both times.
-async fn failed_twice(
-    conn: &mut Conn,
-    session: &str,
-    by: Option<&str>,
-    command: Option<&str>,
-) -> Result<bool> {
-    let Some(command) = command else {
-        return Ok(false);
-    };
-    let turn = session_log::turn(conn, session, by).await?;
-    let events = session_log::from(conn, session, by, turn.seq).await?;
-    let failed = events
-        .iter()
-        .filter(|e| e.kind == Some(Kind::Tool) && e.ended == Some(Ended::Failed))
-        .filter(|e| e.by.as_deref() == by)
-        .filter(|e| {
-            let input = e
-                .input
-                .as_deref()
-                .and_then(|i| serde_json::from_str(i).ok())
-                .unwrap_or_default();
-            kelve_core::hook::command_in(&input).as_deref() == Some(command)
-        })
-        .count();
-    Ok(failed >= 2)
-}
-
-/// What the stage says at a moment, kept as given to the agent or
-/// subagent it's said to. What it was given is read and written in one
-/// transaction that takes the store's write lock first, so two of the
-/// agent's calls at once never both give the same line.
+/// What the stage says at a moment, kept as given to the agent or helper
+/// it's said to. What it was given is read and written in one transaction
+/// that takes the store's write lock first, so two of the agent's calls at
+/// once never both give the same line.
 async fn stage(
     conn: &mut Conn,
     agent: Agent,
@@ -170,67 +138,78 @@ async fn stage(
     session: &str,
     by: Option<&str>,
     cwd: &str,
+    now: &[Vocab],
 ) -> Result<String> {
-    let Some(when) = when(conn, agent, m, session, by).await? else {
+    let Some(when) = when(agent, m, now) else {
         return Ok(String::new());
-    };
-    // What's matched: between steps, the agent's latest words, from its
-    // transcript; as a subagent starts, what it was handed, where its start
-    // doesn't say.
-    let read = match when {
-        When::Step => match latest_words(agent, m, by) {
-            Some(words) => Some(words),
-            None => return Ok(String::new()),
-        },
-        When::Subagent if m.text.is_none() => {
-            let kind = m.kind.as_deref().unwrap_or_default();
-            moments::take_brief(conn, session, kind).await?
-        }
-        _ => None,
-    };
-    let text = read.as_deref().or(m.text.as_deref());
-    let evidence = match when {
-        When::End => {
-            let turn = session_log::turn(conn, session, by).await?;
-            let events = session_log::from(conn, session, by, turn.seq).await?;
-            let e = persona::evidence(agent, &events, m.text.as_deref());
-            if !e.shows() {
-                return Ok(String::new());
-            }
-            Some(e)
-        }
-        _ => None,
-    };
-    let root = root_of(Path::new(cwd)).map_or_else(|| cwd.to_string(), |r| r.display().to_string());
-    let live = lines::live(conn).await?;
-    let found = match (when, text) {
-        (When::Subagent | When::Prompt | When::Plan | When::Question | When::Step, Some(text)) => {
-            Some(lines::search(conn, text).await?)
-        }
-        _ => None,
     };
     let starts = agent.speaks_at(if by.is_some() {
         At::SubagentStart
     } else {
         At::Start
     });
-    // The character, for the agent itself, at a moment that may say it.
-    let character = match when {
-        When::Start | When::Compacted | When::Prompt | When::Tool if by.is_none() => {
-            paragraph(conn).await?
+    // A tool step that's no moment for a line, where the start was given
+    // as it should be: nothing to say, and nothing to read.
+    if when == When::Tool && now.is_empty() && starts {
+        return Ok(String::new());
+    }
+    // What's matched: the person's message, a helper's brief (kept from
+    // when it was handed over, where its start doesn't say), the plan, the
+    // question, or the agent's latest words, from its transcript.
+    let words = match when {
+        When::Step => match latest_words(agent, m, by) {
+            Some(words) => Some(words),
+            None => return Ok(String::new()),
+        },
+        When::Prompt if m.what == "next" => m.step.as_ref().and_then(|s| s.text.clone()),
+        When::Subagent if m.text.is_none() => {
+            let kind = m.kind.as_deref().unwrap_or_default();
+            moments::take_brief(conn, session, kind).await?
         }
-        _ => String::new(),
+        When::Prompt | When::Subagent | When::Plan | When::Question => m.text.clone(),
+        _ => None,
     };
-    let at = persona::Moment {
+    let evidence = match when {
+        When::End => {
+            let turn = session_log::turn(conn, session, by).await?;
+            let events = session_log::from(conn, session, by, turn.seq).await?;
+            Some(persona::evidence(agent, &events, m.text.as_deref()))
+        }
+        _ => None,
+    };
+    // As the agent is about to say it's done with changes unchecked, the
+    // lines that read like checking them.
+    let matched_to = match &evidence {
+        Some(e) if e.shows() => Some(persona::UNCHECKED.to_string()),
+        Some(_) => None,
+        None => words.clone(),
+    };
+    let found = match matched_to {
+        Some(text) => crate::matching::find(conn, &text).await?,
+        None => Vec::new(),
+    };
+    let claimed =
+        when == When::Tool && now.iter().any(|v| matches!(v, Vocab::TestFails { .. })) && {
+            let events = session_log::from(conn, session, None, 0).await?;
+            persona::claimed(&events, by)
+        };
+    let character = match when {
+        When::Plan | When::Question | When::Step => Spoken::default(),
+        When::Tool if starts && !claimed => Spoken::default(),
+        _ => spoken(conn).await?,
+    };
+    let root = root_of(Path::new(cwd)).map_or_else(|| cwd.to_string(), |r| r.display().to_string());
+    let live = lines::live(conn).await?;
+    let at = Now {
         when,
-        root: &root,
-        file: m.file.as_deref(),
-        tool: m.tool.as_deref(),
-        command: m.command.as_deref(),
-        text,
-        found: found.as_deref(),
+        moments: now,
+        text: words.as_deref(),
+        found: &found,
         reader: m.kind.as_deref().is_some_and(|k| agent.reader(k)),
+        helper: by.is_some(),
+        claimed,
         evidence: evidence.as_ref(),
+        root: &root,
     };
     let subagent = by.unwrap_or_default();
     let call = m
@@ -240,7 +219,7 @@ async fn stage(
     let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
     let compacted = match when {
         When::Compacted => true,
-        // A subagent that starts again has compacted its conversation.
+        // A helper that starts again has compacted its conversation.
         When::Subagent => session_log::starts(&mut tx, session, subagent).await? > 1,
         _ => false,
     };
@@ -254,14 +233,15 @@ async fn stage(
         past.since = Some(kelve_store::now());
     }
     let (said, gave) = persona::stage(&at, &live, &character, &past, starts);
-    for (line, way) in gave {
+    for g in gave {
         store::give(
             &mut tx,
             &store::Gift {
                 session,
                 subagent,
-                line,
-                way,
+                line: g.line,
+                moment: g.moment,
+                form: g.form,
                 root: Some(&root),
                 calls: past.calls,
                 call,
@@ -292,26 +272,39 @@ fn latest_words(agent: Agent, m: &Moment, by: Option<&str>) -> Option<String> {
 }
 
 /// What kelve's MCP tool answers when the agent asks what the person would
-/// want, facing what it says: up to three of their lines, whole, or that
-/// there are none. Each line it gives is counted as given.
+/// want, facing what it says: the two of their lines at most that it reads
+/// like, by meaning, whole, or that there are none. Each line it gives is
+/// counted as given.
 pub async fn ask(conn: &mut Conn, facing: &str) -> Result<String> {
     let live = lines::live(conn).await?;
-    let found = lines::search(conn, facing).await?;
-    let (text, gave) = persona::answer(facing, &live, Some(&found));
+    let found = crate::matching::find(conn, facing).await?;
+    let (text, gave) = persona::answer(&found, &live);
     lines::counted(conn, &gave).await?;
     Ok(text)
 }
 
-/// The character's paragraph, as a session starts: its name, as written,
-/// and how they word things in their flows.
-pub async fn paragraph(conn: &mut Conn) -> Result<String> {
+/// The character as it's given: its core, from what's compiled of their
+/// file while it's of the file as it is, else a paragraph from the file
+/// and how they word things in their flows; its voice and phrases; and the
+/// keys with moments of their own they filled.
+pub async fn spoken(conn: &mut Conn) -> Result<Spoken> {
     let p = store::get(conn).await?;
-    let theirs = flows::theirs(conn).await?;
-    let texts: Vec<&str> = theirs.iter().map(String::as_str).collect();
-    Ok(kelve_core::character::paragraph(
+    let current = p
+        .compiled
+        .as_ref()
+        .is_some_and(|c| c.from == p.character && !c.core.trim().is_empty());
+    let voice = if current {
+        Vec::new()
+    } else {
+        let theirs = flows::theirs(conn).await?;
+        let texts: Vec<&str> = theirs.iter().map(String::as_str).collect();
+        kelve_core::character::voice(&texts)
+    };
+    Ok(Spoken::of(
         &p.name,
         &p.character,
-        &kelve_core::character::voice(&texts),
+        p.compiled.as_ref(),
+        &voice,
     ))
 }
 
@@ -319,8 +312,8 @@ pub async fn paragraph(conn: &mut Conn) -> Result<String> {
 /// agent's hook gives them.
 pub async fn at_start(conn: &mut Conn) -> Result<String> {
     let live = lines::live(conn).await?;
-    let character = paragraph(conn).await?;
-    let start = persona::Moment::new(When::Start, "");
+    let character = spoken(conn).await?;
+    let start = Now::new(When::Start, "");
     let (said, _) = persona::stage(&start, &live, &character, &persona::Past::default(), true);
     Ok(said)
 }

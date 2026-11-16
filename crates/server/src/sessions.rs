@@ -12,7 +12,8 @@ use std::path::PathBuf;
 use kelve_core::Timestamp;
 use kelve_core::agents::Agent;
 use kelve_core::line::{Form, render};
-use kelve_core::persona::{CHARACTER, Way};
+use kelve_core::moments::Moment;
+use kelve_core::persona::{self, CHARACTER};
 use kelve_core::session::{FlowLine, Kind, as_flow, said};
 use kelve_core::text::clip;
 use kelve_core::views::{LineView, Reminder, ServerEvent, SessionLine, SessionRow, SessionView};
@@ -192,34 +193,46 @@ impl Given<'_> {
 /// them (`store::session_log::sessions`): by moment, to the agent or one of
 /// its subagents, at one tool call.
 fn class(g: &Gave) -> (&str, &str, i64, Option<&str>) {
-    let moment = match g.moment.as_str() {
-        "start" | "character" | "compacted" => "start",
-        "subagent" | "brief" => "subagent",
-        other => other,
-    };
-    (moment, g.subagent.as_str(), g.calls, g.call.as_deref())
+    (
+        g.moment.as_str(),
+        g.subagent.as_str(),
+        g.calls,
+        g.call.as_deref(),
+    )
 }
 
 /// When a reminder was given, in words, and to whom: the agent, or one of
 /// its helpers (its subagents).
 fn moment_named(g: &Gave) -> String {
-    let when = match g.moment.as_str() {
-        "start" | "character" => "As the session started",
-        "compacted" => "After it compacted",
-        "subagent" | "brief" => return "As a helper started".to_string(),
-        "prompt" => "At your message",
-        "again" => "As it came up again",
-        "new" => "New since the session started",
-        "refused" => "Before its plan or question reached you",
-        "stuck" => "When the same command failed again",
-        "step" => "Between its steps",
-        "end" => "Before it said it was done",
-        _ => "As it used a tool",
+    let helper = !g.subagent.is_empty();
+    let listed = persona::Form::parse(&g.form) == Some(persona::Form::Listed);
+    let when = match Moment::parse(&g.moment) {
+        Some(Moment::SessionStart) => "As the session started".to_string(),
+        Some(Moment::HandOff) if helper => return "As a helper started".to_string(),
+        Some(Moment::HandOff) => "As it handed work to a helper".to_string(),
+        Some(Moment::Message) if listed => "New since the session started".to_string(),
+        Some(Moment::Message) => "At your message".to_string(),
+        Some(Moment::Plan | Moment::Question) => {
+            "Before its plan or question reached you".to_string()
+        }
+        Some(Moment::TestFails { .. }) => "When a test failed".to_string(),
+        Some(Moment::SameError) => "When the same command failed again".to_string(),
+        Some(Moment::BetweenSteps) => "Between its steps".to_string(),
+        Some(Moment::AboutToFinish) => "Before it said it was done".to_string(),
+        Some(Moment::ReportBack) => "When a helper reported back".to_string(),
+        Some(m) => {
+            let shown = m.shown();
+            let mut c = shown.chars();
+            c.next()
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .unwrap_or_default()
+        }
+        None => "As it used a tool".to_string(),
     };
-    if g.subagent.is_empty() {
-        when.to_string()
-    } else {
+    if helper {
         format!("To a helper, {}{}", when[..1].to_lowercase(), &when[1..])
+    } else {
+        when
     }
 }
 
@@ -303,10 +316,14 @@ async fn read(app: &Shared, id: &str) -> ApiResult<Read> {
                 if x.line == CHARACTER {
                     continue;
                 }
-                // As it was said: one line, or whole.
-                let whole = Way::parse(&x.moment).is_some_and(Way::whole);
+                // As it was said: one line, whole, or short.
+                let form = match persona::Form::parse(&x.form) {
+                    Some(persona::Form::Whole) => Form::Moment,
+                    Some(persona::Form::Short) => Form::Short,
+                    _ => Form::Start,
+                };
                 if let Some(l) = lines::one(&mut conn, x.line).await? {
-                    said_.push(render(&l, if whole { Form::Moment } else { Form::Start }));
+                    said_.push(render(&l, form));
                     shown.push(line_view(&l));
                 }
             }

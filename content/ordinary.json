@@ -1289,7 +1289,7 @@
  },
  {
   "voice": "you",
-  "text": "thanks, that looks good. next, make the sidebar collapse on screens under 768px using the existing `useMediaQuery` hook"
+  "text": "next, make the sidebar collapse on screens under 768px using the existing `useMediaQuery` hook"
  },
  {
   "voice": "agent",

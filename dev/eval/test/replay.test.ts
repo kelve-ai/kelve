@@ -21,11 +21,12 @@ afterAll(() => w.done())
 test('a recorded session plays through kelve’s real hook, and its lines fire where they would have', () => {
   const fires = jsonl<Fire>(join(out, 'fires.jsonl'))
   const start = fires.find((f) => f.on === 'SessionStart')!
-  assert.equal(start.lines.length, 5)
-  assert.ok(start.lines.every((l) => l.way === 'start'))
+  assert.deepEqual(start.lines.map((l) => l.key).sort(), ['ask-unclear', 'beside', 'proper-fix'], 'those found by words; the rest wait for their moments')
+  assert.ok(start.lines.every((l) => l.way === 'listed'))
   assert.ok(start.character, 'the character is given as it starts')
-  const red = fires.find((f) => f.lines.some((l) => l.key === 'red-test' && l.way === 'tool'))!
-  assert.equal(red.on, 'PreToolUse')
+  const red = fires.find((f) => f.lines.some((l) => l.key === 'red-test' && l.way === 'whole'))!
+  assert.equal(red.on, 'PostToolUseFailure')
+  assert.equal(red.lines[0].moment, 'test_fails/not_mine')
   assert.match(red.shown, /cargo test/)
   assert.match(red.text, /stop and name the test/)
   assert.ok(red.before.length > 0 && red.after.length > 0, 'it keeps what came around it, for marking')
@@ -41,9 +42,12 @@ test('the transcript is copied up to each point, the subagent’s beside it', ()
 
 test('the summary counts each line and holds what was given against the budgets', () => {
   assert.equal(summary.sessions, 1)
-  assert.equal(summary.lines.find((l) => l.key === 'red-test')!.fires, 2)
+  // The same test failing again, a few calls on, is in its cool-down.
+  assert.equal(summary.lines.find((l) => l.key === 'red-test')!.fires, 1)
+  assert.deepEqual(summary.lines.find((l) => l.key === 'done-checked')!.byWay, { whole: 1 })
   assert.ok(summary.hook.median > 0)
-  assert.ok(summary.over.some((o) => o.budget === 'startChars'), 'the example’s start is over 1,500 characters')
+  assert.ok(summary.perSession[0].startChars > 0)
+  assert.deepEqual(summary.over, [], 'every budget held')
   assert.equal(summary.perSession[0].turns, 2)
 })
 

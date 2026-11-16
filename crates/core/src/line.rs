@@ -11,9 +11,9 @@
 //! Its parts are kept apart (`Parts`), so each can be matched, shown and
 //! given, and the sentence is written from them, the same words everywhere
 //! (`Parts::sentence`). Every line is checked in code before it's kept
-//! (`check`), and said in one of three forms (`render`): at the session's
-//! start, at its moment, and in the quarters. No IO, and nothing panics on
-//! bad input.
+//! (`check`), and said in one of its forms (`render`): at the session's
+//! start, whole at its moment, short there again, and in the quarters. No
+//! IO, and nothing panics on bad input.
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -131,21 +131,6 @@ pub enum Origin {
     },
 }
 
-/// What finds a line as the agent works: patterns for the files it reads
-/// or edits (from the repository's root, or a file's name alone when the
-/// pattern has no `/`), and a pattern for a tool and one for the command,
-/// each a regular expression. Never said to the agent.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Triggers {
-    #[serde(default)]
-    pub files: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command: Option<String>,
-}
-
 /// Whether a line is followed now. Never overwritten: a line another
 /// replaces is kept, marked so.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,8 +194,6 @@ pub struct Line {
     /// line from the sandbox, whose made-up task never stands in for it.
     #[serde(default)]
     pub last: String,
-    #[serde(default)]
-    pub triggers: Triggers,
     /// Plain sentences of when it comes up, for finding it in what the
     /// person asks and what the agent says.
     #[serde(default)]
@@ -251,7 +234,8 @@ impl Line {
 
 // ---------------------------------------------------------------- the forms
 
-/// The three forms a line is said in. The sentence is the same in each.
+/// The forms a line is said in. The sentence is the same in each that
+/// has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
     /// As a session starts: the sentence, no reason.
@@ -260,6 +244,10 @@ pub enum Form {
     /// from real work and they add something, and the last time when there
     /// is one.
     Moment,
+    /// At its moment again, once the agent has had it whole since it last
+    /// compacted: its cue, its action and their reason. What it's instead
+    /// of, and the exception, were in the whole line it had.
+    Short,
     /// In the quarters: the trait. Opened, the page shows the sentence,
     /// where it came from, their words and the date.
     Quarters,
@@ -272,6 +260,14 @@ const MOST_SAID: usize = 160;
 pub fn render(line: &Line, form: Form) -> String {
     match form {
         Form::Start => line.sentence.clone(),
+        Form::Short => {
+            let p = line.parts.tidy();
+            let mut out = format!("When {}, {}.", p.when, p.act);
+            if !p.reason.is_empty() {
+                out.push_str(&format!(" Their reason: {}", full_stop(&p.reason)));
+            }
+            out
+        }
         Form::Quarters => {
             if line.trait_.trim().is_empty() {
                 line.sentence.clone()
@@ -678,6 +674,11 @@ mod tests {
         // Their words that add nothing aren't said again.
         l.said = vec!["find out what it's telling you".into()];
         assert!(!render(&l, Form::Moment).contains("Their words"));
+        // Short: the cue, the action and their reason.
+        assert_eq!(
+            render(&l, Form::Short),
+            "When a test you didn't write fails after your change, find out what it's telling you before you change anything. Their reason: never change a test to make it pass."
+        );
     }
 
     #[test]
@@ -837,7 +838,7 @@ mod tests {
             };
             let _ = check(&p, &cx());
             let l = Line::new(&p);
-            for f in [Form::Start, Form::Moment, Form::Quarters] {
+            for f in [Form::Start, Form::Moment, Form::Short, Form::Quarters] {
                 let _ = render(&l, f);
             }
             let _ = check_trait(odd, &[odd.into()]);

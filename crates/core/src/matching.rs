@@ -223,6 +223,18 @@ pub fn find<K: Clone>(
     owners: &[Matchable<K>],
     ordinary: &[Vector],
 ) -> Vec<Found<K>> {
+    let mut found = ranked(moment, owners, ordinary);
+    found.truncate(MOST_FOUND);
+    found
+}
+
+/// Every owner a moment reads like, as `find` has them, the closest first:
+/// for a caller that takes the closest of each kind of owner apart.
+pub fn ranked<K: Clone>(
+    moment: &[Vector],
+    owners: &[Matchable<K>],
+    ordinary: &[Vector],
+) -> Vec<Found<K>> {
     if moment.is_empty() {
         return Vec::new();
     }
@@ -242,7 +254,6 @@ pub fn find<K: Clone>(
         })
         .collect();
     found.sort_by(|a, b| b.score.total_cmp(&a.score));
-    found.truncate(MOST_FOUND);
     found
 }
 

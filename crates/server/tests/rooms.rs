@@ -397,13 +397,14 @@ async fn a_session_is_read_as_a_flow_with_each_reminder_in_its_place_and_instead
                 .unwrap();
         }
         // What kelve gave: who it is as it started, and the line before the run.
-        for (line, moment, at, call) in [
-            (None, "character", 1, None),
-            (Some(id), "tool", 29, Some("toolu_2")),
+        for (line, moment, form, at, call) in [
+            (None, "session_start", "core", 1, None),
+            (Some(id), "run/tests", "whole", 29, Some("toolu_2")),
         ] {
-            sqlx::query("insert into given (session, line, moment, at, calls, call) values ('s', ?, ?, ?, 0, ?)")
+            sqlx::query("insert into given (session, line, moment, form, at, calls, call) values ('s', ?, ?, ?, ?, 0, ?)")
                 .bind(line)
                 .bind(moment)
+                .bind(form)
                 .bind(ms(at))
                 .bind(call)
                 .execute(&mut *conn)
@@ -625,12 +626,12 @@ async fn the_log_says_when_each_reminder_was_given_and_to_whom() {
         // when it was stuck; a helper at its own tool call; the agent as it
         // was about to say it was done.
         for (moment, subagent, at, call) in [
-            ("brief", "h1", 15, None),
-            ("stuck", "", 31, None),
-            ("tool", "h1", 40, Some("toolu_h")),
-            ("end", "", 51, None),
+            ("hand_off", "h1", 15, None),
+            ("same_error", "", 31, None),
+            ("run/tests", "h1", 40, Some("toolu_h")),
+            ("about_to_finish", "", 51, None),
         ] {
-            sqlx::query("insert into given (session, subagent, line, moment, at, calls, call) values ('t', ?, ?, ?, ?, 0, ?)")
+            sqlx::query("insert into given (session, subagent, line, moment, form, at, calls, call) values ('t', ?, ?, ?, 'whole', ?, 0, ?)")
                 .bind(subagent)
                 .bind(id)
                 .bind(moment)
@@ -668,7 +669,7 @@ async fn the_log_says_when_each_reminder_was_given_and_to_whom() {
             at("run", ""),
             at("run", ""),
             at("kelve", "When the same command failed again"),
-            at("kelve", "To a helper, as it used a tool"),
+            at("kelve", "To a helper, before running the tests"),
             at("say", ""),
             at("kelve", "Before it said it was done"),
         ]

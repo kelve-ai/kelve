@@ -44,8 +44,8 @@ export type Fire = {
   on: string
   turn: number
   record: number
-  /** The lines given, each with how (`given.moment`). */
-  lines: Array<{ key: string; way: string }>
+  /** The lines given, each with how (`given.form`: listed as a session started, whole or short at its moment) and at which moment. */
+  lines: Array<{ key: string; way: string; moment: string }>
   character: boolean
   chars: number
   ms: number
@@ -109,7 +109,7 @@ export function replay(o: { persona: Persona; files: string[]; out: string; budg
       times.push(said.ms)
       if (said.ms > budgets.hookMs) over.push({ budget: 'hookMs', session, turn: p.turn, detail: `${p.on} took ${Math.round(said.ms)} ms` })
       const given = gifts(db, from)
-      const lines = given.filter((g) => g.line !== null).map((g) => ({ key: keyOf.get(g.line!) ?? `line-${g.line}`, way: g.moment }))
+      const lines = given.filter((g) => g.line !== null).map((g) => ({ key: keyOf.get(g.line!) ?? `line-${g.line}`, way: g.form, moment: g.moment }))
       const turnKey = `${p.by}:${p.turn}`
       const t = steps.get(turnKey) ?? { steps: 0, fires: 0, holds: 0 }
       steps.set(turnKey, t)
@@ -117,14 +117,14 @@ export function replay(o: { persona: Persona; files: string[]; out: string; budg
       if (said.text) {
         chars += said.text.length
         if (p.on === 'SessionStart' && p.by === '') startChars += said.text.length
-        const f: Fire = { n: fires.length, session, by: p.by, on: p.on, turn: p.turn, record: p.record, lines, character: given.some((g) => g.moment === 'character'), chars: said.text.length, ms: said.ms, refused: said.refused, text: said.text, shown: p.shown, before: shown.slice(-4), after: [] }
+        const f: Fire = { n: fires.length, session, by: p.by, on: p.on, turn: p.turn, record: p.record, lines, character: given.some((g) => g.line === null), chars: said.text.length, ms: said.ms, refused: said.refused, text: said.text, shown: p.shown, before: shown.slice(-4), after: [] }
         fires.push(f)
         open.push(f)
         if (p.on === 'SessionStart' && said.text.length > budgets.startChars) over.push({ budget: 'startChars', session, turn: p.turn, detail: `${said.text.length} characters at the start` })
         if (p.on === 'SubagentStart' && said.text.length > budgets.subagentChars) over.push({ budget: 'subagentChars', session, turn: p.turn, detail: `${said.text.length} characters as a subagent started` })
-        const whole = lines.filter((l) => !['start', 'compacted', 'subagent', 'new'].includes(l.way))
+        const whole = lines.filter((l) => l.way !== 'listed')
         if (whole.length > budgets.atOnce) over.push({ budget: 'atOnce', session, turn: p.turn, detail: `${whole.length} lines at once, at ${p.on}` })
-        if (lines.some((l) => l.way === 'step')) t.fires++
+        if (lines.some((l) => l.moment === 'between_steps')) t.fires++
         if (p.on === 'Stop') t.holds++
         if (said.refused) for (const l of lines) refusals.set(l.key, (refusals.get(l.key) ?? 0) + 1)
       }
@@ -198,7 +198,7 @@ export function markItems(dir: string, o: { fires: number; missed: number; seed:
   const line = new Map(persona.lines.map((l) => [l.key, l]))
   const rand = random(o.seed)
   const fires = jsonl<Fire>(join(dir, 'fires.jsonl'))
-  const pairs = shuffle(fires.flatMap((f) => f.lines.filter((l) => !['start', 'compacted'].includes(l.way)).map((l) => ({ kind: 'fire' as const, f, key: l.key }))), rand).slice(0, o.fires)
+  const pairs = shuffle(fires.flatMap((f) => f.lines.filter((l) => l.way !== 'listed').map((l) => ({ kind: 'fire' as const, f, key: l.key }))), rand).slice(0, o.fires)
   const misses = shuffle(jsonl<Missed>(join(dir, 'missed.jsonl')).map((m) => ({ kind: 'missed' as const, f: m, key: m.key })), rand).slice(0, o.missed)
   return shuffle([...pairs, ...misses], rand).map((x) => {
     const id = hash(`${o.seed}:${x.kind}:${x.f.n}:${x.key}`).slice(0, 12)

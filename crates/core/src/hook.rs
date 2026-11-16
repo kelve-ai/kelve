@@ -18,9 +18,10 @@ pub struct Moment {
     /// Which of kelve's moments it is (`agents::Moment`).
     pub at: agents::Moment,
     /// What kelve does there: `start`, `compacted`, `prompt`, `subagent`
-    /// (one starts), `hand` (the agent hands a subagent work: keep what
-    /// it's asked), `before` (about to use a tool, where it takes text
-    /// then), `read`, `edit`, `ran`, `failed` (after a tool), `next` (about
+    /// (one starts), `hand` (the agent hands a subagent work: the lines for
+    /// that, and keep what it's asked), `before` (about to use a tool, where
+    /// it takes text then), `read`, `edit`, `ran`, `failed`, `back` (after a
+    /// tool; `back`, a subagent reported back), `next` (about
     /// to call its model: what was kept for it, and its latest words),
     /// `plan`, `question` (put to the person, where the call can be
     /// refused), `end` (about to say it's done); or `logged`: kelve only
@@ -610,10 +611,12 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
             m.text = first_str(event, &["task", "prompt"]).and_then(|t| clean(&t, PROMPT));
             Some("subagent")
         }
-        // Handing a subagent its work, where the agent takes text as the
-        // subagent starts: what it's asked, kept for then.
+        // Handing a subagent its work: the lines for handing work off, where
+        // the agent takes text before a tool; and where it takes text as
+        // the subagent starts, what it's asked, kept for then.
         agents::Moment::BeforeTool
-            if verb == Some(Verb::Hand) && agent.speaks_at(agents::Moment::SubagentStart) =>
+            if verb == Some(Verb::Hand)
+                && (speaks || agent.speaks_at(agents::Moment::SubagentStart)) =>
         {
             m.kind = first_str(
                 &input,
@@ -624,7 +627,7 @@ pub fn moment(agent: Agent, on: &str, event: &Value) -> Option<Moment> {
                 &["prompt", "description", "message", "task"],
             ))
             .filter(|t| !t.is_empty());
-            m.text.is_some().then_some("hand")
+            Some("hand")
         }
         agents::Moment::Plan | agents::Moment::Question if refuses => {
             m.text = Some(strings_of(&input, &[])).filter(|t| !t.is_empty());
@@ -774,7 +777,8 @@ fn before(m: &mut Moment, verb: Option<Verb>, input: &Value) -> Option<&'static 
     Some("before")
 }
 
-/// A tool call ended: it failed, or read, edited or ran something.
+/// A tool call ended: it failed, read, edited or ran something, or a
+/// subagent it handed work reported back.
 fn after(
     m: &mut Moment,
     on: &str,
@@ -810,6 +814,7 @@ fn after(
         }
         Verb::Read => "read",
         Verb::Edit => "edit",
+        Verb::Hand => return Some("back"),
         _ => return None,
     };
     m.file = Some(absolute(&m.cwd, &file?));
@@ -940,6 +945,13 @@ mod tests {
         assert_eq!(
             hand.text.as_deref(),
             Some("List every route. / Find the routes")
+        );
+        // Its report, as the agent reads it.
+        let back = json!({ "session_id": "s", "tool_name": "Agent", "tool_input": { "prompt": "x" },
+            "tool_response": "Done: 40 files." });
+        assert_eq!(
+            moment(Agent::Claude, "PostToolUse", &back).unwrap().what,
+            "back"
         );
         // Where a subagent's start takes no text (Cursor), nothing's kept.
         let cursor_hand =

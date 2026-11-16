@@ -166,9 +166,7 @@ create table lines (
     origin text not null default '{"kind":"unknown"}',
     -- What the agent did the last time, from real work only.
     last text not null default '',
-    -- For finding it as the agent works, as JSON: file patterns, a tool and
-    -- a command pattern; and plain sentences of when it comes up.
-    triggers text not null default '{}',
+    -- Plain sentences of when it comes up, as a JSON list.
     situations text not null default '[]',
     -- The moments it's given at, from kelve's vocabulary
     -- (`core::moments`), as a JSON list of their names: `["run/tests"]`.
@@ -185,30 +183,6 @@ create table lines (
     made integer not null
 ) strict;
 create index lines_state on lines (state);
-
--- Finding lines by the words of what the person asks.
-create virtual table lines_text using fts5 (
-    sentence, situations, reason,
-    content = 'lines', content_rowid = 'id',
-    tokenize = 'porter unicode61'
-);
-
-create trigger lines_text_in after insert on lines begin
-    insert into lines_text (rowid, sentence, situations, reason)
-    values (new.id, new.sentence, new.situations, new.reason);
-end;
-
-create trigger lines_text_out after delete on lines begin
-    insert into lines_text (lines_text, rowid, sentence, situations, reason)
-    values ('delete', old.id, old.sentence, old.situations, old.reason);
-end;
-
-create trigger lines_text_changed after update of sentence, situations, reason on lines begin
-    insert into lines_text (lines_text, rowid, sentence, situations, reason)
-    values ('delete', old.id, old.sentence, old.situations, old.reason);
-    insert into lines_text (rowid, sentence, situations, reason)
-    values (new.id, new.sentence, new.situations, new.reason);
-end;
 
 -- What's matched by meaning to the words of a moment (`core::matching`),
 -- by owner: a line (`line/12`) or a key of the character's file
@@ -243,15 +217,21 @@ create table floors (
 ) strict;
 
 -- What each session was given, by its agent or each of its subagents,
--- when, how, in which repository and after how many of that agent's tool
--- calls; and, as rows with no line, when kelve first saw it, when one of
--- its agents compacted, and when it was given the character.
+-- when, at which moment, in which form, in which repository and after how
+-- many of that agent's tool calls; and, as rows with no line, when kelve
+-- first saw it, when one of its agents compacted, and when it was given a
+-- piece of the character.
 create table given (
     session text not null,
     -- The subagent, by the agent's id for it; '' for the agent itself.
     subagent text not null default '',
     line integer references lines (id) on delete cascade,
+    -- The moment it was given at, from kelve's vocabulary (`core::moments`):
+    -- `run/tests`; or, with no line and no form, `began` or `compacted`.
     moment text not null,
+    -- How (`core::persona::Form`): `listed`, `whole` or `short` for a line;
+    -- `core`, `voice` or `key/<key>` for the character.
+    form text not null default '',
     at integer not null,
     root text,
     calls integer not null default 0,

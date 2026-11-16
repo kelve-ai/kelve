@@ -139,12 +139,10 @@ pub async fn sessions(conn: &mut Conn) -> Result<Vec<Summary>> {
                   where p.session = e.session and p.kind = 'prompt' and p.subagent is null
                     and trim(coalesce(p.text, '')) != ''
                   order by p.seq limit 1) as asked,
-                (select count(*) from (select distinct
-                   case when moment in ('start', 'character', 'compacted') then 'start'
-                        when moment in ('subagent', 'brief') then 'subagent'
-                        else moment end, subagent, calls, coalesce(call, '') from given g
+                (select count(*) from (select distinct moment, subagent, calls, coalesce(call, '')
+                   from given g
                   where g.session = e.session
-                    and (g.line is not null or g.moment = 'character'))) as reminders
+                    and (g.line is not null or g.form != ''))) as reminders
            from session_events e
           group by e.session
           order by first desc
@@ -475,7 +473,8 @@ mod tests {
                 session: "a",
                 subagent,
                 line: kelve_core::persona::CHARACTER,
-                way: kelve_core::persona::Way::Start,
+                moment: kelve_core::moments::Moment::SessionStart,
+                form: kelve_core::persona::Form::Core,
                 root: None,
                 calls: 0,
                 call: None,

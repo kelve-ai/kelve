@@ -1,10 +1,14 @@
 //! The character: who the person's agent is, its name as they gave it and
 //! its character as they wrote it in its file ("Who is …?"), kept as
 //! written, with the voice of what they wrote after `say`, `ask` and
-//! `think` in their flows. Given to the agent as one short paragraph as a
-//! session starts (`paragraph`), for how it talks; research says a sketch
-//! alone barely moves what it does. Also its look, drawn by kelve's model
-//! from their description. No IO, and nothing panics on bad input.
+//! `think` in their flows. Compiled by kelve's model into a core and
+//! phrases for each key (`Compiled`), and given as the file asks
+//! (`Spoken`): the core as a session or a helper starts, a line in its
+//! voice at the person's message and with a hold at the turn's end, and a
+//! key's line at its moment; until it's compiled, one short paragraph from
+//! the file (`paragraph`). Research says a sketch alone barely moves what
+//! it does. Also its look, drawn by kelve's model from their description.
+//! No IO, and nothing panics on bad input.
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -375,6 +379,137 @@ pub fn compile_schema() -> Value {
         },
         "required": ["core", "keys"],
     })
+}
+
+// ---------------------------------------------------------------- given
+
+/// The character as it's given to the agent (`persona::stage`): its core,
+/// said as a session starts, after it compacts and as a helper starts; the
+/// voice in a few words, with phrases in it, for the one-line reminder at
+/// the person's message and as the agent is about to say it's done; and
+/// each key with a moment of its own that they filled, with its phrases,
+/// for its moment. Empty when they've written nothing of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Spoken {
+    /// The core, as said: its name, what's compiled (or, until it's
+    /// compiled from the file as it is, the paragraph from the file), and
+    /// that it never changes what they asked for.
+    pub core: String,
+    /// Their voice in a few words, as they wrote it.
+    pub voice: String,
+    /// Phrases in its voice, from what's compiled of the core's keys.
+    pub phrases: Vec<String>,
+    /// Each key with a moment of its own they filled: the key, their
+    /// answer, and its phrases.
+    pub keys: Vec<(&'static KeyAt, String, Vec<String>)>,
+}
+
+/// The keys of the file that make the core.
+const CORE_KEYS: [&str; 4] = ["voice", "humour", "likes", "can't stand"];
+
+impl Spoken {
+    /// The character as it's given, from the agent's name, their file,
+    /// what's compiled of it, and how they word things in their flows
+    /// (`voice`, for the paragraph until it's compiled). What's compiled is
+    /// used only while it's of the file as it is now.
+    pub fn of(name: &str, file: &str, compiled: Option<&Compiled>, flows: &[String]) -> Spoken {
+        let answers = answers(file);
+        if answers.is_empty() && flows.is_empty() {
+            return Spoken::default();
+        }
+        let compiled = compiled.filter(|c| c.from == file && !c.core.trim().is_empty());
+        let core = match compiled {
+            Some(c) => {
+                let mut parts = Vec::new();
+                if !name.trim().is_empty() {
+                    parts.push(format!("You're {}.", name.trim()));
+                }
+                parts.push(c.core.trim().to_string());
+                parts.push(
+                    "This is how you sound; it never changes what they've asked for.".to_string(),
+                );
+                crate::redact::redact(&clip(&parts.join(" "), MOST_PARAGRAPH))
+            }
+            None => paragraph(name, file, flows),
+        };
+        let phrases_of = |key: &str| -> Vec<String> {
+            compiled
+                .and_then(|c| c.keys.iter().find(|k| k.key == key))
+                .map(|k| k.phrases.clone())
+                .unwrap_or_default()
+        };
+        let answer = |key: &str| {
+            answers
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, a)| a.trim().to_string())
+                .unwrap_or_default()
+        };
+        let phrases: Vec<String> = CORE_KEYS.iter().flat_map(|k| phrases_of(k)).collect();
+        let keys = KEYS_AT
+            .iter()
+            .filter_map(|k| {
+                let a = answer(k.prompt);
+                (!a.is_empty()).then(|| (k, a, phrases_of(k.prompt)))
+            })
+            .collect();
+        Spoken {
+            core,
+            voice: answer("voice"),
+            phrases,
+            keys,
+        }
+    }
+
+    /// The one-line reminder of its voice: the voice in a few words, as
+    /// they wrote it, with one phrase in it, the `n`th (so each time it's
+    /// another). None when there's neither.
+    pub fn reminder(&self, n: usize) -> Option<String> {
+        let said = match (bare(&self.voice), pick(&self.phrases, n)) {
+            ("", None) => return None,
+            (voice, None) => format!("Your voice, from the character they gave you: {voice}."),
+            ("", Some(p)) => format!("Your voice, from the character they gave you, as in “{p}”"),
+            (voice, Some(p)) => {
+                format!("Your voice, from the character they gave you: {voice}, as in “{p}”")
+            }
+        };
+        Some(crate::redact::redact(&said))
+    }
+
+    /// A key's line at its moment, with the `n`th of its phrases: none when
+    /// they didn't fill it.
+    pub fn key(&self, key: &str, n: usize) -> Option<String> {
+        let (at, answer, phrases) = self.keys.iter().find(|(k, _, _)| k.key == key)?;
+        let answer = bare(answer);
+        let as_in = pick(phrases, n).map_or_else(|| ".".into(), |p| format!(", as in “{p}”"));
+        let said = match at.key {
+            "when_praised" => format!(
+                "If that was praise for the work, how you take it, from the character they gave you: {answer}{as_in}"
+            ),
+            "when_wrong" => format!(
+                "If you got it wrong, how you take it, from the character they gave you: {answer}{as_in}"
+            ),
+            _ => format!(
+                "A thing you always say, from the character they gave you: “{answer}”. Say it, or one like it, as you hand back."
+            ),
+        };
+        Some(crate::redact::redact(&said))
+    }
+}
+
+/// The `n`th of some phrases, round again past the last: none for none.
+fn pick(phrases: &[String], n: usize) -> Option<&str> {
+    let live: Vec<&str> = phrases
+        .iter()
+        .map(|p| p.trim())
+        .filter(|p| !p.is_empty())
+        .collect();
+    (!live.is_empty()).then(|| live[n % live.len()])
+}
+
+/// An answer without the full stop it may end with.
+fn bare(answer: &str) -> &str {
+    answer.trim().trim_end_matches('.').trim_end()
 }
 
 // ---------------------------------------------------------------- its look

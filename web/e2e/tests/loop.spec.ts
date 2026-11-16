@@ -6,8 +6,8 @@
 // character written in its file, opened from the quarters; the
 // stand-in agent, as each adapter in turn, starting a session in the
 // example project through `kelve moment`, given the character and the
-// lines, and as Claude Code in full: at its start, at a message, at a tool
-// call on a test file, a subagent its own, the end of a turn held once as
+// lines, and as Claude Code in full: at its start, at a message, as the
+// tests fail, a subagent its own, the end of a turn held once as
 // feedback; the log showing that session with each reminder in place; a
 // line kept from what it should have done instead; the agent off in one
 // coding agent from the quarters; settings' agents, and the tour again.
@@ -141,7 +141,9 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
     await expect(quarters).toContainText('Stops and says which test failed')
     await expect(quarters.locator('.trait', { hasText: 'Asks when the ask is unclear' })).toHaveCount(1)
     await quarters.getByRole('button', { name: 'The words kelve gives your agent' }).click()
-    await expect(quarters.locator('.told .said')).toContainText('stop and tell them which test failed')
+    // What a session starts with: the line found by words; the other comes at its moment.
+    await expect(quarters.locator('.told .said')).toContainText('ask the person who asked for it before you change anything')
+    await expect(quarters.locator('.told .said')).not.toContainText('stop and tell them which test failed')
 
     // ---------------------------------------------------------------- Who is Pip?, from the quarters
     await quarters.getByRole('link', { name: 'Who is Pip?' }).click()
@@ -172,41 +174,48 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
       const events = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8')) as Record<string, Record<string, unknown>>
       const it = agent(w, name)
       const said = Object.entries(events).map(([on, e]) => heard(it.moment(on, inSession(e, `loop-${name}`)))).join('\n')
-      expect(said, `${name} is told who it is`).toContain('dry, few words')
-      expect(said, `${name} is given the line`).toContain('stop and tell them which test failed')
+      expect(said, `${name} is told who it is`).toMatch(/dry, (in )?few words/)
+      expect(said, `${name} is given the line found by words`).toContain('ask the person who asked for it before you change anything')
     }
 
-    // As Claude Code, in full. A session, its message: the line, whole.
+    // As Claude Code, in full. A session, its message: the lines its words read like, whole, for it to judge.
     const claude = agent(w, 'claude')
     const at = (session: string) => ({ session_id: session, cwd: CWD })
     claude.moment('SessionStart', { ...at('loop-a'), hook_event_name: 'SessionStart', source: 'startup' })
     const message = heard(claude.moment('UserPromptSubmit', { ...at('loop-a'), hook_event_name: 'UserPromptSubmit', prompt: 'The tests went red after my change. Sort it out.' }))
+    expect(message).toContain("kelve: lines of the person you're working for, given because they may apply now.")
     expect(message).toContain('stop and tell them which test failed')
     expect(message).toContain('Their reason')
-    // Another: at its start, the character and the lines, one each.
+    // Another: at its start, the character and the line found by words, one line; the other waits for its moment.
     const s = 'loop-b'
     const start = heard(claude.moment('SessionStart', { ...at(s), hook_event_name: 'SessionStart', source: 'startup' }))
-    expect(start).toContain('dry, few words')
-    expect(start).toContain('stop and tell them which test failed')
+    expect(start).toMatch(/dry, (in )?few words/)
+    expect(start).toContain('ask the person who asked for it before you change anything')
+    expect(start).not.toContain('stop and tell them which test failed')
     expect(start).not.toContain('Their reason')
     claude.moment('UserPromptSubmit', { ...at(s), hook_event_name: 'UserPromptSubmit', prompt: 'Add a column for VAT to the export.' })
-    // A tool call on a test file: the line, whole.
-    const edit = { tool_name: 'Edit', tool_input: { file_path: `${CWD}/tests/export.rs`, old_string: 'a', new_string: 'b' }, tool_use_id: 'toolu_1' }
-    const before = heard(claude.moment('PreToolUse', { ...at(s), hook_event_name: 'PreToolUse', ...edit }))
-    expect(before).toContain('stop and tell them which test failed')
-    expect(before).toContain('Their reason')
+    // The tests fail: the line, whole, at its moment.
+    const failing = { tool_name: 'Bash', tool_input: { command: 'cargo test' }, tool_use_id: 'toolu_1', error: 'test export::header ... FAILED\n1 failed' }
+    claude.moment('PreToolUse', { ...at(s), hook_event_name: 'PreToolUse', ...failing })
+    const red = heard(claude.moment('PostToolUseFailure', { ...at(s), hook_event_name: 'PostToolUseFailure', ...failing }))
+    expect(red).toContain('kelve: a test just failed.')
+    expect(red).toContain('stop and tell them which test failed')
+    expect(red).toContain('Their reason')
+    // Then an edit to a test file.
+    const edit = { tool_name: 'Edit', tool_input: { file_path: `${CWD}/tests/export.rs`, old_string: 'a', new_string: 'b' }, tool_use_id: 'toolu_2' }
+    claude.moment('PreToolUse', { ...at(s), hook_event_name: 'PreToolUse', ...edit })
     claude.moment('PostToolUse', { ...at(s), hook_event_name: 'PostToolUse', ...edit, tool_response: { filePath: `${CWD}/tests/export.rs` } })
-    // A subagent: its own.
+    // A subagent: the core, and the line found by words.
     const sub = heard(claude.moment('SubagentStart', { ...at(s), hook_event_name: 'SubagentStart', agent_id: 'sub1', agent_type: 'general-purpose' }))
-    expect(sub).toContain('stop and tell them which test failed')
-    // About to finish, files changed and no test run: held once, as feedback, never an error.
+    expect(sub).toContain('ask the person who asked for it before you change anything')
+    // About to finish, a file changed since the tests last ran: held once, as feedback, never an error.
     const ending = { ...at(s), hook_event_name: 'Stop', last_assistant_message: 'Done: the VAT column is in.' }
     const held = claude.moment('Stop', { ...ending, stop_hook_active: false })
     expect(held.code).toBe(0)
     const feedback = JSON.parse(held.out).hookSpecificOutput
     expect(feedback.hookEventName).toBe('Stop')
     expect(feedback.additionalContext).toMatch(/^kelve: before you say it's done\./)
-    expect(feedback.additionalContext).toContain("you changed tests/export.rs, and haven't run the tests")
+    expect(feedback.additionalContext).toContain('you changed tests/export.rs after you last ran the tests or a build')
     // Once a turn: going on from it, nothing more.
     const again = claude.moment('Stop', { ...ending, stop_hook_active: true })
     expect(again.out).toBe('')
@@ -220,11 +229,11 @@ test('the whole loop: arriving, the sandbox, the quarters, the agent, the log an
     const frame = page.getByRole('article', { name: /Add a column for VAT/ })
     const lines = frame.locator('.ln[data-n]')
     await expect(lines.first()).toContainText('kelve:')
-    // The reminder given before the edit, in its place: the line just above it.
+    // The reminder given as the tests failed, in its place: the line just above the run.
     const editLine = lines.filter({ hasText: 'edit tests/export.rs' })
     await expect(editLine).toBeVisible()
     const all = await lines.allTextContents()
-    const n = all.findIndex((l) => l.includes('edit tests/export.rs'))
+    const n = all.findIndex((l) => l.includes('run cargo test'))
     expect(all[n - 1]).toContain('kelve:')
     // The sessions by day, as the sandbox has tasks: open, as it was left there.
     await expect(frame.getByRole('button', { name: /show the sessions$/ })).toHaveAttribute('aria-expanded', 'true')

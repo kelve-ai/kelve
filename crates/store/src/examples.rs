@@ -171,8 +171,7 @@ pub async fn owners(conn: &mut Conn) -> Result<Vec<Matchable<Owner>>> {
            left join floors f on f.owner = e.owner and f.model = e.model
           where e.kind != 'not' and e.model = ?1
             and (e.owner not like 'line/%'
-                 or exists (select 1 from lines l
-                             where l.state = 'active' and 'line/' || l.id = e.owner))
+                 or e.owner in (select 'line/' || id from lines where state = 'active'))
           order by e.owner, e.id",
     )
     .bind(MODEL)

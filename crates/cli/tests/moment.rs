@@ -15,10 +15,13 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use kelve_core::agents::{Agent, Hook, Lands, Moment, Wrap};
+use kelve_core::command::Intent;
 use kelve_core::flow::Verb;
-use kelve_core::line::{Line, Parts, Triggers};
+use kelve_core::line::{Line, Parts};
+use kelve_core::moments::Moment as At;
 use kelve_core::persona::{
-    END_LEAD, PLAN_LEAD, QUESTION_LEAD, START_LEAD, STEP_LEAD, STUCK_LEAD, SUBAGENT_LEAD,
+    END_LEAD, HAND_LEAD, LEAD, MAY_LEAD, PLAN_LEAD, QUESTION_LEAD, RED_LEAD, START_LEAD,
+    STUCK_LEAD, SUBAGENT_LEAD,
 };
 use kelve_store::Pool;
 use serde_json::{Value, json};
@@ -121,7 +124,7 @@ const THINKING: &str = "I'll assume the invoice field means the due date.";
 const PLAN: &str = "Plan: 1. Write the code for the --json flag on the list command. 2. Show it.";
 const QUESTION: &str = "Should the --json flag on the list command get a test of its own?";
 
-fn line(when: &str, act: &str, rather: &str, situations: &[&str], triggers: Triggers) -> Line {
+fn line(when: &str, act: &str, rather: &str, situations: &[&str], moments: &[At]) -> Line {
     let mut l = Line::new(&Parts {
         when: when.into(),
         act: act.into(),
@@ -130,14 +133,15 @@ fn line(when: &str, act: &str, rather: &str, situations: &[&str], triggers: Trig
     });
     l.said = vec![format!("{act}, I said")];
     l.situations = situations.iter().map(|s| s.to_string()).collect();
-    l.triggers = triggers;
+    l.moments = moments.to_vec();
     l.area = "start-here".into();
     l
 }
 
-/// The person's lines: one for the message, one for the tests' command
-/// and the code, one for being done, one for being stuck, one for what the
-/// agent thinks, and one a reader would be given.
+/// The person's lines: three found by the words of what's said (one for
+/// the message, one for what the agent thinks, one a reader would be
+/// given), and one at each of five moments: running the tests, being
+/// stuck, a test failing, handing work off and being done.
 fn persona() -> Vec<Line> {
     vec![
         line(
@@ -148,46 +152,56 @@ fn persona() -> Vec<Line> {
                 "Adding a --json flag to the list command",
                 "Adding a flag to a command",
             ],
-            Triggers::default(),
+            &[],
         ),
         line(
             "you run the tests",
             "run only the tests for the code you changed first",
             "running the whole suite",
             &["Running the tests"],
-            Triggers {
-                files: vec!["src/**".into()],
-                tool: None,
-                command: Some(r"^(cargo|npm|bun) test\b".into()),
-            },
+            &[At::Run(Intent::Tests)],
         ),
         line(
             "you're about to say the work is done",
             "say which checks you ran and which you didn't",
             "saying only that it's done",
             &[],
-            Triggers::default(),
+            &[At::AboutToFinish],
         ),
         line(
             "a command fails again with the same error",
             "read the whole error before you change anything",
             "trying it a third time",
             &[],
-            Triggers::default(),
+            &[At::SameError],
         ),
         line(
             "you assume what an invoice field means",
             "ask them what it means",
             "guessing",
             &["Guessing what an invoice field means"],
-            Triggers::default(),
+            &[],
         ),
         line(
             "you search a codebase for where a thing is defined",
             "start from its tests",
             "reading files at random",
             &["Searching for where something is defined"],
-            Triggers::default(),
+            &[],
+        ),
+        line(
+            "a test you didn't write fails",
+            "stop and tell them which test failed",
+            "changing the test",
+            &[],
+            &[At::TestFails { not_mine: true }],
+        ),
+        line(
+            "you hand work to a helper",
+            "say what done looks like in the brief",
+            "handing it over with the task alone",
+            &[],
+            &[At::HandOff],
         ),
     ]
 }
@@ -198,6 +212,8 @@ const DONE: usize = 2;
 const STUCK: usize = 3;
 const ASSUME: usize = 4;
 const SEARCH: usize = 5;
+const RED: usize = 6;
+const HAND: usize = 7;
 
 async fn seed(place: &Place) -> Vec<Line> {
     let pool = place.store().await;
@@ -462,8 +478,11 @@ async fn session(agent: Agent) {
         .find(|h| h.on.to_lowercase().contains("failure"))
         .map_or(after, |h| h.on);
     let before_talks = before.is_some_and(|on| talks(agent, on));
+    let after_talks = talks(agent, after);
+    let held = !talks(agent, failure) && agent.speaks_at(Moment::Batch);
 
-    // The session starts: the character, every line, and when to ask.
+    // The session starts: the character, the lines found by words, and when
+    // to ask; never one with a moment of its own.
     let start = hook_for(agent, Moment::Start).unwrap().on;
     let out = place.hook(agent, start, &fx[start]);
     if talks(agent, start) {
@@ -471,33 +490,57 @@ async fn session(agent: Agent) {
         assert!(text.starts_with(START_LEAD), "{name}: {text}");
         assert!(text.contains("You're Pip. How you talk"), "{name}: {text}");
         assert!(text.contains(&sentence(FLAG)), "{name}: {text}");
+        assert!(!text.contains(&sentence(TESTS)), "{name}: {text}");
         assert!(text.contains("ask_kelve"), "{name}: {text}");
     } else {
         nothing(agent, start, &out);
+        // What a start gives comes with the first moment that gives anything.
+        let read = tool_of(agent, Verb::Read).unwrap_or(edit);
+        let first = call(
+            &fx[after],
+            read,
+            &json!({ "file_path": "/work/ledger/README.md" }),
+        );
+        let text = said(agent, after, &place.hook(agent, after, &first), false);
+        assert!(text.starts_with(START_LEAD), "{name}: {text}");
+        assert!(text.contains("You're Pip. How you talk"), "{name}: {text}");
     }
 
-    // The person's message: the line it matches, whole.
+    // The person's message: the line its words read like, whole, for the
+    // agent to judge, and its voice.
     if let Some(h) = hook_for(agent, Moment::Prompt) {
         let out = place.hook(agent, h.on, &with(&fx[h.on], &json!({ "prompt": PROMPT })));
         if talks(agent, h.on) {
             let text = said(agent, h.on, &out, false);
+            assert!(text.starts_with(MAY_LEAD), "{name}: {text}");
             assert!(text.contains(&sentence(FLAG)), "{name}: {text}");
             assert!(text.contains("Their words"), "{name}: whole: {text}");
             assert!(!text.contains(&sentence(DONE)), "{name}: {text}");
+            assert!(
+                text.ends_with("Your voice, from the character they gave you: dry, brief."),
+                "{name}: {text}"
+            );
         } else {
             nothing(agent, h.on, &out);
         }
     }
 
-    // A subagent starts, handed its work: the lines matched to what it was
-    // asked, whole, and the rest one line each.
+    // Handing a helper work: the line for that, to the agent, where it
+    // takes text before a tool. Then the helper starts: the core, and the
+    // line its brief reads like, whole.
     let subagent = hook_for(agent, Moment::SubagentStart).map(|h| h.on);
-    if let Some(on) = subagent {
-        if let (Some(hand), Some(b)) = (tool_of(agent, Verb::Hand), before) {
-            let brief = json!({ "prompt": PROMPT, "subagent_type": "general-purpose" });
-            let out = place.hook(agent, b, &call(&fx[b], hand, &brief));
+    if let (Some(hand), Some(b)) = (tool_of(agent, Verb::Hand), before) {
+        let brief = json!({ "prompt": PROMPT, "subagent_type": "general-purpose" });
+        let out = place.hook(agent, b, &call(&fx[b], hand, &brief));
+        if before_talks {
+            let text = said(agent, b, &out, false);
+            assert!(text.starts_with(HAND_LEAD), "{name}: {text}");
+            assert!(text.contains(&sentence(HAND)), "{name}: {text}");
+        } else {
             nothing(agent, b, &out);
         }
+    }
+    if let Some(on) = subagent {
         let start = with(
             &fx[on],
             &json!({ "agent_id": "sub1", "agent_type": "general-purpose" }),
@@ -506,36 +549,59 @@ async fn session(agent: Agent) {
         if talks(agent, on) {
             let text = said(agent, on, &out, false);
             assert!(text.starts_with(SUBAGENT_LEAD), "{name}: {text}");
-            assert!(text.contains(&sentence(FLAG)), "{name}: {text}");
-            assert!(!text.contains("You're Pip"), "{name}: {text}");
+            assert!(text.contains("You're Pip"), "{name}: {text}");
+            if tool_of(agent, Verb::Hand).is_some() && before.is_some() {
+                assert!(text.contains(&sentence(FLAG)), "{name}: {text}");
+            }
         } else {
             nothing(agent, on, &out);
         }
     }
 
-    // Before a tool: a line its command fires, whole.
+    // About to run the tests: the line for that, whole; where nothing can
+    // be said before a tool, just after.
+    let tests = json!({ "command": "cargo test" });
     if let Some(b) = before {
-        let out = place.hook(
-            agent,
-            b,
-            &call(&fx[b], run, &json!({ "command": "cargo test" })),
-        );
+        let out = place.hook(agent, b, &call(&fx[b], run, &tests));
         if before_talks {
             let text = said(agent, b, &out, false);
+            assert!(text.starts_with(LEAD), "{name}: {text}");
             assert!(text.contains(&sentence(TESTS)), "{name}: {text}");
         } else {
             nothing(agent, b, &out);
         }
     }
+    let ran = call(&fx[after], run, &tests);
+    let out = place.hook(agent, after, &ran);
+    if after_talks && !before_talks {
+        let text = said(agent, after, &out, false);
+        assert!(text.contains(&sentence(TESTS)), "{name}: {text}");
+    } else {
+        nothing(agent, after, &out);
+    }
 
-    // The same command fails twice: a line about being stuck, once.
+    // A test someone else wrote fails: the line for that.
+    let red = with(
+        &call(&fx[failure], run, &tests),
+        &json!({ "error": "test totals ... FAILED\n1 failed" }),
+    );
+    let out = place.hook(agent, failure, &red);
+    if talks(agent, failure) {
+        let text = said(agent, failure, &out, false);
+        assert!(text.starts_with(RED_LEAD), "{name}: {text}");
+        assert!(text.contains(&sentence(RED)), "{name}: {text}");
+    } else {
+        nothing(agent, failure, &out);
+    }
+
+    // The same command fails twice: the line for being stuck, and not again
+    // within its cool-down.
     let failed = with(
         &call(&fx[failure], run, &json!({ "command": "cargo build" })),
         &json!({ "error": "Exit code 101\nerror: could not compile `ledger`" }),
     );
     nothing(agent, failure, &place.hook(agent, failure, &failed));
     let out = place.hook(agent, failure, &failed);
-    let held = !talks(agent, failure) && agent.speaks_at(Moment::Batch);
     if talks(agent, failure) {
         let text = said(agent, failure, &out, false);
         assert!(text.starts_with(STUCK_LEAD), "{name}: {text}");
@@ -545,20 +611,13 @@ async fn session(agent: Agent) {
     }
     nothing(agent, failure, &place.hook(agent, failure, &failed));
 
-    // After an edit: where nothing can be said before a tool, the line its
-    // file fires.
+    // An edit, the turn's first change: nothing for it.
     let edited = call(
         &fx[after],
         edit,
         &json!({ "file_path": "/work/ledger/src/cli.rs" }),
     );
-    let out = place.hook(agent, after, &edited);
-    if talks(agent, after) && !before_talks {
-        let text = said(agent, after, &out, false);
-        assert!(text.contains(&sentence(TESTS)), "{name}: {text}");
-    } else {
-        nothing(agent, after, &out);
-    }
+    nothing(agent, after, &place.hook(agent, after, &edited));
 
     // Between steps: a line matched to its latest words, from its
     // transcript; or what was kept for it.
@@ -571,10 +630,10 @@ async fn session(agent: Agent) {
         if held {
             let text = said(agent, h.on, &out, false);
             assert!(text.contains(&sentence(STUCK)), "{name}: {text}");
-            assert!(text.contains(&sentence(TESTS)), "{name}: {text}");
+            assert!(text.contains(&sentence(RED)), "{name}: {text}");
         } else if transcript(&place, agent, THINKING).is_some() {
             let text = said(agent, h.on, &out, false);
-            assert!(text.starts_with(STEP_LEAD), "{name}: {text}");
+            assert!(text.starts_with(MAY_LEAD), "{name}: {text}");
             assert!(text.contains(&sentence(ASSUME)), "{name}: {text}");
         } else {
             nothing(agent, h.on, &out);
@@ -582,8 +641,8 @@ async fn session(agent: Agent) {
     }
 
     // About to say it's done, with a file changed since the last build: held
-    // once, with what the session shows, as the agent takes a reason to go
-    // on.
+    // once, with what the session shows and its voice, as the agent takes a
+    // reason to go on.
     if let Some(h) = hook_for(agent, Moment::TurnEnd) {
         let end = with(
             &fx[h.on],
@@ -596,6 +655,10 @@ async fn session(agent: Agent) {
             assert!(text.contains(&sentence(DONE)), "{name}: {text}");
             assert!(
                 text.contains("What the session shows: you changed src/cli.rs after you last ran the tests or a build."),
+                "{name}: {text}"
+            );
+            assert!(
+                text.ends_with("Your voice, from the character they gave you: dry, brief."),
                 "{name}: {text}"
             );
         } else {
@@ -620,7 +683,7 @@ async fn session(agent: Agent) {
         }
     }
 
-    // A subagent that changed nothing hands back: nothing. Its own tool
+    // A helper that changed nothing hands back: nothing. Its own tool
     // calls: the lines again, for it, though the agent had them.
     if subagent.is_some() {
         if let Some(h) = hook_for(agent, Moment::SubagentEnd) {
@@ -631,10 +694,7 @@ async fn session(agent: Agent) {
             nothing(agent, h.on, &place.hook(agent, h.on, &end));
         }
         if let Some(b) = before {
-            let own = with(
-                &call(&fx[b], run, &json!({ "command": "cargo test" })),
-                &json!({ "agent_id": "sub1" }),
-            );
+            let own = with(&call(&fx[b], run, &tests), &json!({ "agent_id": "sub1" }));
             let out = place.hook(agent, b, &own);
             if before_talks {
                 assert!(said(agent, b, &out, false).contains(&sentence(TESTS)));
@@ -872,6 +932,195 @@ async fn a_task_marked_done_takes_the_turns_one_hold() {
     nothing(a, "Stop", &place.hook(a, "Stop", &stop));
 }
 
+/// The character compiled from its file, with the messages its keys answer,
+/// as kelve keeps it once the `character` job is done.
+async fn compiled(place: &Place) {
+    use kelve_core::character::{Compiled, Phrases};
+    use kelve_core::matching::{Kind, Owner};
+    use kelve_store::examples::Example;
+    let file = "voice: dry, brief\nwhen praised: changes the subject\nwhen it's wrong: says so, once\na thing it always says: Right then.";
+    let pool = place.store().await;
+    let mut conn = pool.acquire().await.unwrap();
+    kelve_store::persona::set_character(&mut conn, file)
+        .await
+        .unwrap();
+    let phrases = |key: &str, p: &[&str]| Phrases {
+        key: key.into(),
+        phrases: p.iter().map(|s| s.to_string()).collect(),
+    };
+    let c = Compiled {
+        core: "You talk like this: dry, in few words.".into(),
+        keys: vec![
+            phrases("voice", &["Right then.", "Noted.", "On it."]),
+            phrases("when praised", &["Anyway.", "Moving on."]),
+            phrases("when it's wrong", &["That was me. Fixing it."]),
+            phrases("a thing it always says", &["Right then."]),
+        ],
+        from: file.into(),
+    };
+    kelve_store::persona::set_compiled(&mut conn, Some(&c))
+        .await
+        .unwrap();
+    let you = |kind, t: &&str| Example {
+        kind,
+        voice: "you".into(),
+        text: (*t).into(),
+    };
+    for (key, fires) in [
+        (
+            "when_praised",
+            [
+                "Nice work, thank you.",
+                "That's perfect, exactly what I wanted.",
+                "Brilliant, well done on that refactor.",
+                "Lovely, that's really clean.",
+                "You nailed it, thanks a lot.",
+                "Really good fix, thank you so much.",
+            ],
+        ),
+        (
+            "when_wrong",
+            [
+                "No, that's wrong: the total should include tax.",
+                "That isn't what I asked for.",
+                "You broke the login page.",
+                "That's not right, the date is still month first.",
+                "Nope, you misunderstood the request.",
+                "That fix made it worse.",
+            ],
+        ),
+    ] {
+        let mut examples: Vec<Example> = fires.iter().map(|t| you(Kind::Fires, t)).collect();
+        examples.push(you(Kind::Not, &"Can you explain how the cache works?"));
+        kelve_server::matching::keep(&mut conn, &Owner::Character(key.into()), &examples)
+            .await
+            .unwrap();
+    }
+    drop(conn);
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn the_character_is_given_at_its_moments_one_line_a_moment() {
+    let place = Place::new("character");
+    let lines = seed(&place).await;
+    compiled(&place).await;
+    let a = Agent::Claude;
+    let hook = |on: &str, more: Value| place.hook(a, on, &claude("s", on, more));
+    // As it starts: the core, as compiled.
+    let start = said(
+        a,
+        "SessionStart",
+        &hook("SessionStart", json!({ "source": "startup" })),
+        false,
+    );
+    assert!(
+        start.contains("You're Pip. You talk like this: dry, in few words. This is how you sound"),
+        "{start}"
+    );
+    // At each message, one line in its voice, another phrase each time.
+    let voice = |n: usize| {
+        let text = said(
+            a,
+            "UserPromptSubmit",
+            &hook(
+                "UserPromptSubmit",
+                json!({ "prompt": format!("Rename the export's columns, part {n}.") }),
+            ),
+            false,
+        );
+        assert!(
+            text.starts_with(
+                "kelve: your voice, from the character they gave you: dry, brief, as in"
+            ),
+            "{text}"
+        );
+        text
+    };
+    let (first, second) = (voice(1), voice(2));
+    assert!(first.ends_with("“Right then.”") && second.ends_with("“Noted.”"));
+    // Praised: how it takes it, in place of its voice.
+    let praised = said(
+        a,
+        "UserPromptSubmit",
+        &hook(
+            "UserPromptSubmit",
+            json!({ "prompt": "Lovely work, thanks so much." }),
+        ),
+        false,
+    );
+    assert!(
+        praised.ends_with("kelve: if that was praise for the work, how you take it, from the character they gave you: changes the subject, as in “Anyway.”"),
+        "{praised}"
+    );
+    assert!(!praised.contains("Your voice"), "one a moment: {praised}");
+    // Never at a tool step.
+    hook(
+        "PostToolUse",
+        json!({ "tool_name": "Edit", "tool_input": { "file_path": "/work/ledger/src/cli.rs" } }),
+    );
+    let run = hook(
+        "PreToolUse",
+        json!({ "tool_name": "Bash", "tool_input": { "command": "cargo test" } }),
+    );
+    let text = said(a, "PreToolUse", &run, false);
+    assert!(
+        text.contains(&lines[TESTS].sentence) && !text.contains("character"),
+        "{text}"
+    );
+    // About to say it's done: held with its line, and the thing it always
+    // says.
+    let end = said(
+        a,
+        "Stop",
+        &hook(
+            "Stop",
+            json!({ "last_assistant_message": "Done: the tests pass now.", "stop_hook_active": false }),
+        ),
+        false,
+    );
+    assert!(end.contains(&lines[DONE].sentence), "{end}");
+    assert!(
+        end.ends_with("A thing you always say, from the character they gave you: “Right then”. Say it, or one like it, as you hand back."),
+        "{end}"
+    );
+    // It said the tests pass; next turn, one fails: how it takes being wrong.
+    hook("UserPromptSubmit", json!({ "prompt": "Now the totals." }));
+    let red = said(
+        a,
+        "PostToolUseFailure",
+        &hook(
+            "PostToolUseFailure",
+            json!({ "tool_name": "Bash", "tool_input": { "command": "cargo test" }, "error": "test totals ... FAILED" }),
+        ),
+        false,
+    );
+    assert!(red.contains(&lines[RED].sentence), "{red}");
+    assert!(
+        red.ends_with("If you got it wrong, how you take it, from the character they gave you: says so, once, as in “That was me. Fixing it.”"),
+        "{red}"
+    );
+    // A helper starts with the core, and is given no line in its voice.
+    let sub = said(
+        a,
+        "SubagentStart",
+        &hook(
+            "SubagentStart",
+            json!({ "agent_id": "h1", "agent_type": "Explore" }),
+        ),
+        false,
+    );
+    assert!(
+        sub.contains("You talk like this: dry, in few words."),
+        "{sub}"
+    );
+    let theirs = hook(
+        "PostToolUseFailure",
+        json!({ "agent_id": "h1", "tool_name": "Bash", "tool_input": { "command": "cargo test" }, "error": "test totals ... FAILED" }),
+    );
+    assert!(!said(a, "PostToolUseFailure", &theirs, false).contains("character"));
+}
+
 #[tokio::test]
 async fn nothing_is_said_with_no_persona_and_the_log_is_kept_all_the_same() {
     let place = Place::new("empty");
@@ -987,10 +1236,10 @@ async fn busy(place: &Place) -> Vec<Line> {
             &format!("check part {n} against its totals"),
             "assuming it adds up",
             &[&format!("Working on part {n} of the reports")],
-            Triggers {
-                files: vec![format!("reports/part{n}/**")],
-                tool: None,
-                command: Some(format!(r"^make part{n}\b")),
+            if n % 2 == 0 {
+                &[]
+            } else {
+                &[At::Run(Intent::Build)]
             },
         );
         kelve_store::lines::keep(&mut conn, &l).await.unwrap();
@@ -1126,4 +1375,170 @@ async fn the_hook_answers_in_under_200_ms_on_a_busy_store_beside_a_kelve_thats_w
             assert!(*took < MOST, "{on} took {took:?} {when}");
         }
     }
+}
+
+// ---------------------------------------------------------------- 300 lines
+
+/// What the hook may take at most, in a release build, at any moment with
+/// 300 lines, each with its examples: well under the second past which it
+/// gives up and says nothing.
+const BUDGET_300: Duration = Duration::from_millis(250);
+
+/// A persona of 300 lines as kelve keeps them once their moments are
+/// written: a third found only by words, the rest at moments of their own;
+/// each with twenty example moments, four situations and its sentence to
+/// match on, five near-misses, and a floor. Their vectors are made from a
+/// few dozen texts, each line's its own by a nudge, so the store is the
+/// size a real one is without the test spending minutes making them.
+async fn three_hundred(place: &Place) {
+    seed(place).await;
+    let pool = place.store().await;
+    let mut conn = pool.acquire().await.unwrap();
+    let texts: Vec<String> = (0..25)
+        .map(|i| {
+            format!("Working through part {i} of the ledger's reports, checking the totals add up")
+        })
+        .collect();
+    let base: Vec<kelve_core::embed::Vector> =
+        texts.iter().map(|t| kelve_core::embed::embed(t)).collect();
+    let mut tx = sqlx::Connection::begin(&mut *conn).await.unwrap();
+    for n in 0..292 {
+        let moments: &[At] = match n % 3 {
+            0 => &[],
+            1 => &[At::Run(Intent::Build)],
+            _ => &[At::TestFails { not_mine: false }],
+        };
+        let l = line(
+            &format!("you work on part {n} of the ledger's reports"),
+            &format!("check part {n} against its totals"),
+            "assuming it adds up",
+            &[],
+            moments,
+        );
+        let id = kelve_store::lines::keep(&mut tx, &l).await.unwrap();
+        let owner = format!("line/{id}");
+        for (i, v) in base.iter().enumerate() {
+            let mut v = *v;
+            v[n % kelve_core::embed::DIM] += 0.02;
+            let kind = match i {
+                0..20 => "fires",
+                20..24 => "situation",
+                _ => "not",
+            };
+            sqlx::query(
+                "insert into examples (owner, kind, voice, text, vector, model) values (?, ?, 'you', ?, ?, ?)",
+            )
+            .bind(&owner)
+            .bind(kind)
+            .bind(&texts[i])
+            .bind(kelve_core::embed::to_bytes(&v))
+            .bind(kelve_core::embed::MODEL)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        }
+        kelve_store::examples::set_floor(&mut tx, &kelve_core::matching::Owner::Line(id), 0.45)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    drop(conn);
+    pool.close().await;
+}
+
+fn percentile(times: &mut [Duration], p: f64) -> Duration {
+    times.sort();
+    times[((times.len() - 1) as f64 * p).round() as usize]
+}
+
+#[tokio::test]
+async fn a_hook_with_300_lines_answers_well_under_its_second() {
+    let place = Place::new("three-hundred");
+    three_hundred(&place).await;
+    let path = transcript(&place, Agent::Claude, THINKING).unwrap();
+    let path = path.display().to_string();
+    let a = Agent::Claude;
+    let message = "The export's totals are off by a penny again. I think the rounding happens per row; \
+        can you look at src/export/csv.rs and fix it so it rounds once at the end? Don't change the public API. \
+        Also the test in billing_spec fails now after my change, and I'm not sure whether that test is still right.";
+    let moments: [(&str, Value); 8] = [
+        ("SessionStart", json!({ "source": "startup" })),
+        ("UserPromptSubmit", json!({ "prompt": message })),
+        (
+            "PreToolUse",
+            json!({ "tool_name": "Bash", "tool_input": { "command": "cargo build" } }),
+        ),
+        (
+            "PostToolUseFailure",
+            json!({ "tool_name": "Bash", "tool_input": { "command": "cargo test" }, "error": "test totals ... FAILED" }),
+        ),
+        (
+            "PostToolBatch",
+            json!({ "transcript_path": path, "tool_calls": [] }),
+        ),
+        (
+            "PreToolUse",
+            json!({ "tool_name": "ExitPlanMode", "tool_input": { "plan": PLAN } }),
+        ),
+        (
+            "PostToolUse",
+            json!({ "tool_name": "Edit", "tool_input": { "file_path": "/work/ledger/src/cli.rs" } }),
+        ),
+        (
+            "Stop",
+            json!({ "last_assistant_message": "Done.", "stop_hook_active": false }),
+        ),
+    ];
+    // The system checks a binary just built the first time it runs (macOS
+    // takes the best part of a second): once, before anything is timed.
+    place.hook(a, "Notification", &json!({}));
+    // Cold: the first time each is run, in a session of its own, as the
+    // first hook of the day is; then again and again in sessions of their
+    // own, each hook its own process, as an agent runs it.
+    let mut cold = Vec::new();
+    let mut warm: Vec<Vec<Duration>> = vec![Vec::new(); moments.len()];
+    for round in 0..12 {
+        let s = format!("s{round}");
+        for (i, (on, more)) in moments.iter().enumerate() {
+            let out = place.hook(a, on, &claude(&s, on, more.clone()));
+            assert!(out.code == 0 || out.code == 2, "{on}: {out:?}");
+            if round == 0 {
+                cold.push((*on, out.took));
+            } else {
+                warm[i].push(out.took);
+            }
+        }
+    }
+    let shown: Vec<String> = cold
+        .iter()
+        .map(|(on, took)| format!("{on} {}ms", took.as_millis()))
+        .collect();
+    println!("300 lines, cold: {}", shown.join(", "));
+    let mut all: Vec<Duration> = Vec::new();
+    for (i, times) in warm.iter_mut().enumerate() {
+        let (p50, p95) = (percentile(times, 0.5), percentile(times, 0.95));
+        println!(
+            "300 lines, warm, {}: p50 {}ms, p95 {}ms",
+            moments[i].0,
+            p50.as_millis(),
+            p95.as_millis()
+        );
+        all.extend(times.iter());
+    }
+    let (p50, p95) = (percentile(&mut all, 0.5), percentile(&mut all, 0.95));
+    println!(
+        "300 lines, warm, every moment: p50 {}ms, p95 {}ms",
+        p50.as_millis(),
+        p95.as_millis()
+    );
+    // A debug build is many times slower: only that it answers.
+    let most = if cfg!(debug_assertions) {
+        Duration::from_secs(5)
+    } else {
+        BUDGET_300
+    };
+    for (on, took) in &cold {
+        assert!(*took < most, "{on} took {took:?} cold");
+    }
+    assert!(p95 < most, "p95 {p95:?}");
 }

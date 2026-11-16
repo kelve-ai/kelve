@@ -21,7 +21,8 @@
     "The request could mean two different changes.",
     "Two parts of the code both fit what was asked."
    ],
-   "sentence": "When what you were asked could mean two different changes, ask which one they meant before you edit anything, rather than picking the likelier one and starting, unless the code shows only one of them is possible."
+   "sentence": "When what you were asked could mean two different changes, ask which one they meant before you edit anything, rather than picking the likelier one and starting, unless the code shows only one of them is possible.",
+   "moments": []
   },
   {
    "key": "beside",
@@ -42,7 +43,8 @@
     "The same mistake appears in code next to the fix.",
     "Found the same bug in another function nearby."
    ],
-   "sentence": "When you find the same mistake next to the one you were asked to fix, fix it too, in a commit of its own, and say so, rather than leaving it for later without a word."
+   "sentence": "When you find the same mistake next to the one you were asked to fix, fix it too, in a commit of its own, and say so, rather than leaving it for later without a word.",
+   "moments": []
   },
   {
    "key": "proper-fix",
@@ -62,7 +64,8 @@
     "A quick special case would make a failing test pass.",
     "The test fails because of time zones or local time."
    ],
-   "sentence": "When a one-line special case would make the failing test pass, fix the cause where it starts, rather than adding a special case for the test, unless they asked for a stopgap."
+   "sentence": "When a one-line special case would make the failing test pass, fix the cause where it starts, rather than adding a special case for the test, unless they asked for a stopgap.",
+   "moments": []
   },
   {
    "key": "red-test",
@@ -91,7 +94,10 @@
     "A test fails after the change.",
     "An existing test goes red after an edit."
    ],
-   "sentence": "When a test you didn’t write fails after your change, stop and name the test and what you think it shows, rather than changing the test so it passes, unless they told you the test is out of date."
+   "sentence": "When a test you didn’t write fails after your change, stop and name the test and what you think it shows, rather than changing the test so it passes, unless they told you the test is out of date.",
+   "moments": [
+    "test_fails/not_mine"
+   ]
   },
   {
    "key": "done-checked",
@@ -112,7 +118,10 @@
     "About to say the work is finished.",
     "Saying the change works."
    ],
-   "sentence": "When you are about to say the work is done, run the whole test suite after your last edit and say what you didn’t check, rather than saying it works without running anything."
+   "sentence": "When you are about to say the work is done, run the whole test suite after your last edit and say what you didn’t check, rather than saying it works without running anything.",
+   "moments": [
+    "about_to_finish"
+   ]
   }
  ]
 }

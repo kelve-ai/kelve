@@ -159,10 +159,8 @@ async fn the_first_flow_learns_lines_from_its_text_then_their_moments() {
             .iter()
             .any(|s| s.starts_with("read tests/receipt.rs and work out why"))
     );
-    // Given at the moment it was written for, and found before a test file
-    // or a test run as before.
+    // Given at the moment it was written for.
     assert_eq!(red.moments, [Moment::TestFails { not_mine: false }]);
-    assert!(red.triggers.files.contains(&"tests/**".to_string()));
     let asks = lines
         .iter()
         .find(|l| l.trait_ == "Asks when the ask is unclear")
@@ -201,15 +199,22 @@ async fn the_first_flow_learns_lines_from_its_text_then_their_moments() {
     let again = jobs::learn_from_flow(&app, TASK).await.unwrap();
     assert_eq!(again, learnt);
     assert_eq!(model.jobs().len(), 4);
-    // The persona shows them by area, and a session starts with them.
+    // The persona shows them by area. A session starts with the one found
+    // by words; the other comes at its moment.
     let view = kelve_server::persona::view(&app).await.unwrap();
     assert_eq!(view.areas.len(), 1);
     assert_eq!(view.areas[0].lines.len(), 2);
+    let asks = live(&app)
+        .await
+        .into_iter()
+        .find(|l| l.moments.is_empty())
+        .unwrap();
     assert!(
-        view.start.contains(&format!("- {}", red.sentence)),
+        view.start.contains(&format!("- {}", asks.sentence)),
         "{}",
         view.start
     );
+    assert!(!view.start.contains(&red.sentence), "{}", view.start);
     assert!(
         !view.start.contains("Their reason"),
         "no reason as a session starts"

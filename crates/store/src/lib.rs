@@ -282,20 +282,9 @@ async fn copy_aside(pool: &Pool, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// SQLite's tables for the lines' text search, kept by its triggers.
-#[cfg(test)]
-const TEXT_SEARCH: [&str; 5] = [
-    "lines_text",
-    "lines_text_data",
-    "lines_text_idx",
-    "lines_text_docsize",
-    "lines_text_config",
-];
-
 /// What Delete everything empties: every table but those in [`KEPT`].
 /// Children before what they point at.
 const EVERYTHING: [&str; 16] = [
-    // The lines' text search empties with them.
     "given",
     "examples",
     "floors",
@@ -351,10 +340,7 @@ mod tests {
         .fetch_all(&pool)
         .await
         .expect("listed");
-        let mut named: Vec<&str> = EVERYTHING.iter().chain(KEPT.iter()).copied().collect();
-        // The lines' text search and its own tables: emptied by its
-        // triggers as the lines are.
-        named.extend(TEXT_SEARCH);
+        let named: Vec<&str> = EVERYTHING.iter().chain(KEPT.iter()).copied().collect();
         let missed: Vec<&String> = tables
             .iter()
             .filter(|t| !named.contains(&t.as_str()))

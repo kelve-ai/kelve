@@ -3,7 +3,7 @@
 //! of what the person asks (SQLite's FTS5). Private: nothing here leaves
 //! the person's computer.
 
-use kelve_core::line::{Line, Origin, Parts, State, Triggers, Used};
+use kelve_core::line::{Line, Origin, Parts, State, Used};
 use kelve_core::matching::Owner;
 use kelve_core::moments::Moment;
 
@@ -25,7 +25,6 @@ struct Row {
     area: String,
     origin: String,
     last: String,
-    triggers: String,
     situations: String,
     moments: String,
     state: String,
@@ -40,7 +39,7 @@ struct Row {
 macro_rules! columns {
     () => {
         "id, cue, act, rather, unless, reason, sentence, said, trait, area, origin, last,
-         triggers, situations, moments, state, replaced_by, state_at, given, last_given, made"
+         situations, moments, state, replaced_by, state_at, given, last_given, made"
     };
 }
 
@@ -71,7 +70,6 @@ impl Row {
             area: self.area,
             origin: serde_json::from_str::<Origin>(&self.origin).unwrap_or_default(),
             last: self.last,
-            triggers: serde_json::from_str::<Triggers>(&self.triggers).unwrap_or_default(),
             situations: serde_json::from_str(&self.situations).unwrap_or_default(),
             moments: serde_json::from_str(&self.moments).unwrap_or_default(),
             state,
@@ -95,8 +93,8 @@ pub async fn keep(conn: &mut Conn, l: &Line) -> Result<i64> {
     let id: i64 = sqlx::query_scalar(
         "insert into lines
            (cue, act, rather, unless, reason, sentence, said, trait, area, origin, last,
-            triggers, situations, moments, made)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            situations, moments, made)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          returning id",
     )
     .bind(&parts.when)
@@ -110,7 +108,6 @@ pub async fn keep(conn: &mut Conn, l: &Line) -> Result<i64> {
     .bind(&l.area)
     .bind(json(&l.origin))
     .bind(&l.last)
-    .bind(json(&l.triggers))
     .bind(json(&l.situations))
     .bind(json(&l.moments))
     .bind(now())
@@ -132,12 +129,10 @@ async fn matched_on(conn: &mut Conn, id: i64, sentence: &str, situations: &[Stri
     crate::examples::situations(conn, &Owner::Line(id), &texts).await
 }
 
-/// Sets the moments a line is given at, and what finds it before a tool,
-/// written from them (`core::moments::triggers`).
+/// Sets the moments a line is given at.
 pub async fn at_moments(conn: &mut Conn, id: i64, moments: &[Moment]) -> Result<()> {
-    sqlx::query("update lines set moments = ?, triggers = ? where id = ?")
+    sqlx::query("update lines set moments = ? where id = ?")
         .bind(json(&moments))
-        .bind(json(&kelve_core::moments::triggers(moments)))
         .bind(id)
         .execute(&mut *conn)
         .await?;
@@ -219,6 +214,32 @@ pub async fn without_examples(conn: &mut Conn) -> Result<Vec<i64>> {
     )
     .fetch_all(&mut *conn)
     .await?)
+}
+
+/// The active lines with nothing kept to match them on by kelve's model
+/// now, not even their own words (one put in the store by other means
+/// than `keep`): each with its sentence and situations, to be matched on
+/// those.
+pub async fn unmatched(conn: &mut Conn) -> Result<Vec<(i64, Vec<String>)>> {
+    let rows: Vec<(i64, String, String)> = sqlx::query_as(
+        "select l.id, l.sentence, l.situations from lines l
+          where l.state = 'active'
+            and not exists (select 1 from examples e
+                             where e.owner = 'line/' || l.id and e.model = ?)
+          order by l.id",
+    )
+    .bind(kelve_core::embed::MODEL)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, sentence, situations)| {
+            let mut texts: Vec<String> = serde_json::from_str(&situations).unwrap_or_default();
+            texts.push(sentence);
+            texts.retain(|t| !t.trim().is_empty());
+            (id, texts)
+        })
+        .collect())
 }
 
 /// Keeps that what the person said instead, under line `seq` of a
@@ -312,33 +333,6 @@ pub async fn counted(conn: &mut Conn, ids: &[i64]) -> Result<()> {
     Ok(())
 }
 
-/// The live lines whose sentence, situations or reason share a word with
-/// `text`, as SQLite's text search finds them, the best first: those the
-/// floor is then applied to (`core::persona::choose`).
-pub async fn search(conn: &mut Conn, text: &str) -> Result<Vec<i64>> {
-    let words = kelve_core::persona::words(text);
-    if words.is_empty() {
-        return Ok(Vec::new());
-    }
-    // Each word as a prefix, quoted: what's asked is never the search's own
-    // syntax.
-    let query = words
-        .iter()
-        .map(|w| format!("\"{}\"*", w.replace('"', "")))
-        .collect::<Vec<_>>()
-        .join(" OR ");
-    Ok(sqlx::query_scalar(
-        r#"select lines_text.rowid from lines_text
-            join lines l on l.id = lines_text.rowid
-           where lines_text match ?
-             and l.state = 'active'
-           order by bm25(lines_text)"#,
-    )
-    .bind(query)
-    .fetch_all(&mut *conn)
-    .await?)
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -363,14 +357,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fts5_is_compiled_in_and_finds_lines_by_their_words() {
+    async fn lines_are_kept_read_and_removed() {
         let pool = crate::memory().await.unwrap();
         let mut conn = pool.acquire().await.unwrap();
-        let fts5: bool = sqlx::query_scalar("select sqlite_compileoption_used('ENABLE_FTS5')")
-            .fetch_one(&mut *conn)
-            .await
-            .unwrap();
-        assert!(fts5);
         assert!(!any(&mut conn).await.unwrap(), "no lines yet");
         let a = keep(
             &mut conn,
@@ -388,14 +377,6 @@ mod tests {
         .await
         .unwrap();
         assert!(any(&mut conn).await.unwrap());
-        assert_eq!(
-            search(&mut conn, "add the walkdir dependencies")
-                .await
-                .unwrap(),
-            [a]
-        );
-        assert_eq!(search(&mut conn, "write a test").await.unwrap(), [b]);
-        assert!(search(&mut conn, "\" OR * NEAR(").await.unwrap().is_empty());
         let got = one(&mut conn, a).await.unwrap().unwrap();
         assert_eq!(got.parts.when, "you add a dependency");
         assert_eq!(
@@ -415,7 +396,6 @@ mod tests {
         assert!(remove(&mut conn, b).await.unwrap());
         assert!(!remove(&mut conn, b).await.unwrap());
         assert_eq!(live(&mut conn).await.unwrap().len(), 1);
-        assert!(search(&mut conn, "write a test").await.unwrap().is_empty());
         assert!(matches!(
             one(&mut conn, b).await.unwrap().unwrap().state,
             State::Removed { .. }
@@ -453,11 +433,6 @@ mod tests {
             .unwrap();
         let got = one(&mut conn, b).await.unwrap().unwrap();
         assert_eq!(got.moments, [Moment::TestFails { not_mine: true }]);
-        assert_eq!(
-            got.triggers.files.first().map(String::as_str),
-            Some("tests/**")
-        );
-        assert_eq!(search(&mut conn, "the tests fail").await.unwrap(), [b]);
         // Matched on its situations and sentence only, until it has moments
         // written for it.
         assert_eq!(without_examples(&mut conn).await.unwrap(), [b]);

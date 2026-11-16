@@ -96,7 +96,7 @@ export function findings(dir: string, o: { probe?: string; replay?: string } = {
     const precision = marks.find((k) => k.key === l.key)?.precision ?? null
     const fires = replay?.lines.find((k) => k.key === l.key)?.fires ?? null
     const todo =
-      precision !== null && precision < 0.5 ? 'narrow its cue or triggers'
+      precision !== null && precision < 0.5 ? 'narrow its cue or its moments'
       : baseline !== null && baseline >= 80 ? 'it does this anyway: give it only at its moment, if it lifts'
       : lift !== null && lift < 20 ? 'reword it once and probe again, else drop it'
       : specific !== null && lift !== null && specific < 20 ? 'it primes caution, not its content: make the action more distinct'

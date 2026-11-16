@@ -733,7 +733,7 @@ async fn writing_alone(app: &Shared, task_id: &str) -> JobResult<String> {
         .into_iter()
         .map(|l| l.sentence)
         .collect();
-    let paragraph = crate::persona::paragraph(&mut conn).await?;
+    let paragraph = crate::persona::spoken(&mut conn).await?.core;
     drop(conn);
     let value = model::ask(
         app,

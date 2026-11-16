@@ -436,20 +436,16 @@ fn parts_fold_into_the_persona_as_new_the_same_or_replacing() {
     );
     assert_eq!(l.moments, [Moment::TestFails { not_mine: false }]);
     assert_eq!(
-        l.triggers.files.first().map(String::as_str),
-        Some("tests/**")
-    );
-    assert_eq!(
         (l.said.clone(), l.area.as_str()),
         (said.clone(), "start-here")
     );
     assert_eq!(l.origin, origin);
     assert!(l.last.is_empty());
-    // Found by words: no moments, nothing before a tool.
+    // Found by words: no moments.
     let Fold::Keep(by_words) = fold(&ask(), Vec::new(), "start-here", Origin::Unknown) else {
         panic!("new");
     };
-    assert!(by_words.moments.is_empty() && by_words.triggers == line::Triggers::default());
+    assert!(by_words.moments.is_empty());
     let same = Item {
         is: Is::Same,
         number: 4,

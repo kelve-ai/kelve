@@ -605,10 +605,9 @@ pub enum Fold {
 }
 
 /// A part folded into the persona's lines, once it's checked: with the
-/// person's words it came from, its area and where it came from. Its
-/// moments are kept with it, and what finds it before a tool from them
-/// (`moments::triggers`). Only a real session has a last time: a made-up
-/// task never stands in for one.
+/// person's words it came from, its area and where it came from, and its
+/// moments. Only a real session has a last time: a made-up task never
+/// stands in for one.
 pub fn fold(item: &Item, said: Vec<String>, area: &str, origin: Origin) -> Fold {
     if item.is == Is::Same {
         return Fold::Reinforce {
@@ -621,7 +620,6 @@ pub fn fold(item: &Item, said: Vec<String>, area: &str, origin: Origin) -> Fold 
     line.trait_ = item.trait_.trim().to_string();
     line.area = area.to_string();
     line.moments = compiled(&item.moments).unwrap_or_default();
-    line.triggers = moments::triggers(&line.moments);
     if matches!(origin, Origin::Session { .. }) {
         line.last = item.last.trim().to_string();
     }

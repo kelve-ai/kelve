@@ -45,21 +45,22 @@ test('the log: a session with its reminders in place, and instead kept once ther
   play(me(), totals, TOTALS)
   await page.goto('/#/log')
   const row = page.getByRole('link', { name: /The CSV export’s totals are off by a penny/ }).first()
-  await expect(row).toContainText('1 reminder')
+  await expect(row).toContainText('2 reminders')
   await row.click()
   const frame = page.getByRole('article', { name: /The CSV export’s totals/ })
   const lines = frame.locator('.ln[data-n]')
-  // Who it is, as it started; then the person's words, and the agent's steps as a flow.
+  // Who it is, as it started; then the person's words, its voice at them, and the agent's steps as a flow.
   await expect(lines.nth(0)).toContainText('kelve: who Pip is, in your words.')
   await expect(lines.nth(1)).toContainText('you: The CSV export’s totals are off by a penny. Fix it.')
-  await expect(lines.nth(2)).toContainText('read src/export/csv.rs')
-  await expect(lines.nth(4)).toContainText('run cargo test')
-  await expect(lines.nth(4)).toContainText('failed')
+  await expect(lines.nth(2)).toContainText('kelve: who Pip is, in your words.')
+  await expect(lines.nth(3)).toContainText('read src/export/csv.rs')
+  await expect(lines.nth(5)).toContainText('run cargo test')
+  await expect(lines.nth(5)).toContainText('failed')
   await expect(frame).toContainText('Only what kelve saw of it.')
   // What came back, folded under the run.
-  await lines.nth(4).locator('.fx').click()
+  await lines.nth(5).locator('.fx').click()
   await expect(frame.locator('.raw pre')).toContainText('$ cargo test')
-  await lines.nth(4).locator('.fx').click()
+  await lines.nth(5).locator('.fx').click()
 
   // Instead, under the edit to the test: kelve asks for a key there, and carries on once it's given.
   const edit = lines.filter({ hasText: 'edit tests/export.rs' })
@@ -77,7 +78,7 @@ test('the log: a session with its reminders in place, and instead kept once ther
   await expect(kept).toContainText('instead: find out why the test fails before touching it')
   await expect(kept).toContainText('When a test fails after your change and you are about to edit the test')
 
-  // The next session, with that line: given before the test run, in its place; filled out from the agent's own file.
+  // The next session, with that line: written under a step that's no moment of its own, it's found by words, so the session starts with it; filled out from the agent's own file.
   const vat = `vat-${browserName}-${Date.now()}`
   play(me(), vat, VAT, { file: true })
   await page.goto('/#/log')
@@ -86,8 +87,7 @@ test('the log: a session with its reminders in place, and instead kept once ther
   await expect(second.locator('.tab.note')).toContainText('2 reminders')
   const all = second.locator('.ln[data-n]')
   const texts = await all.locator('.c').allInnerTexts()
-  const run = texts.findIndex((t) => t.startsWith('run cargo test'))
-  expect(texts[run - 1]).toMatch(/^kelve: When a test fails after your change/)
+  expect(texts[0]).toMatch(/^kelve: When a test fails after your change/)
   expect(texts.some((t) => t.startsWith('think: The test I didn’t write expects two columns.'))).toBe(true)
   await expect(second).not.toContainText('Only what kelve saw of it.')
   await second.getByRole('button', { name: 'Only the reminders' }).click()

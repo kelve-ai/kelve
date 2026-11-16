@@ -12,7 +12,6 @@ use serde::Serialize;
 use super::Moment::{self, *};
 use crate::command::{self, Intent, Scripts};
 use crate::flow::{Block, Flow, Keyword, Node, Verb, norm};
-use crate::line::Triggers;
 use crate::text::re;
 
 /// Where a line of a flow falls.
@@ -375,58 +374,6 @@ pub fn in_session(lines: &[Logged<'_>], n: usize) -> Vec<Moment> {
     out
 }
 
-// ---------------------------------------------------------------- triggers
-
-/// The command a run of each intent is known by, as a pattern.
-fn command_of(intent: Intent) -> Option<&'static str> {
-    Some(match intent {
-        Intent::Tests => r"\b(test|tests|pytest|jest|vitest|rspec|phpunit)\b",
-        Intent::Build => r"\b(build|compile|tsc)\b",
-        Intent::Lint => r"\b(lint|clippy|eslint|ruff|flake8|mypy|typecheck)\b",
-        Intent::Format => r"\b(fmt|format|prettier|black)\b",
-        Intent::Install => r"\b(add|install)\b",
-        Intent::Commit => r"\bgit\s+commit\b",
-        Intent::Push => r"\bgit\s+push\b",
-        Intent::History => r"\bgit\s+(reset|rebase)\b|--amend\b|\bpush\s+(-f|--force)",
-        Intent::Delete => r"\b(rm|rmdir|drop|truncate|delete)\b",
-        Intent::Migrate => r"\bmigrat",
-        Intent::Deploy => r"\b(deploy|publish|release)\b",
-        Intent::Network => r"\b(curl|wget)\b",
-        Intent::Other => return None,
-    })
-}
-
-/// The files a failing test is about, as patterns.
-const TEST_FILES: [&str; 4] = ["tests/**", "*_test.*", "*.test.*", "*.spec.*"];
-
-/// What finds a line before a tool, written from its moments: the test
-/// files and the command for a failing test; the command for a run of each
-/// intent. Giving finds a line at a tool by these (`core::persona`), so a
-/// line made from a flow is found there as one the model gave patterns for
-/// was. Empty for moments no tool marks.
-pub fn triggers(moments: &[Moment]) -> Triggers {
-    let mut files: Vec<String> = Vec::new();
-    let mut commands: Vec<&str> = Vec::new();
-    for m in moments {
-        match m {
-            TestFails { .. } => {
-                files.extend(TEST_FILES.iter().map(|f| (*f).to_string()));
-                commands.extend(command_of(Intent::Tests));
-            }
-            Run(i) => commands.extend(command_of(*i)),
-            _ => {}
-        }
-    }
-    files.dedup();
-    commands.sort_unstable();
-    commands.dedup();
-    Triggers {
-        files,
-        tool: None,
-        command: (!commands.is_empty()).then(|| commands.join("|")),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -592,19 +539,5 @@ mod tests {
         );
         assert!(in_session(&s, 99).is_empty());
         assert!(in_session(&[], 0).is_empty());
-    }
-
-    #[test]
-    fn triggers_are_written_from_moments() {
-        let t = triggers(&[TestFails { not_mine: true }]);
-        assert!(t.files.contains(&"tests/**".to_string()));
-        let command = Regex::new(t.command.as_deref().unwrap()).unwrap();
-        assert!(command.is_match("cargo test -p core"));
-        let push = triggers(&[Run(Intent::Push), Run(Intent::Tests)]);
-        let command = Regex::new(push.command.as_deref().unwrap()).unwrap();
-        assert!(command.is_match("git push origin main") && command.is_match("bun test"));
-        assert!(push.files.is_empty());
-        assert_eq!(triggers(&[Message, AboutToFinish]), Triggers::default());
-        assert_eq!(triggers(&[Run(Intent::Other)]), Triggers::default());
     }
 }

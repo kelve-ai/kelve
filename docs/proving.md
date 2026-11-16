@@ -80,7 +80,7 @@ It writes `fires.jsonl` (each time kelve said something: the lines, how, the cha
 
 `mark` opens a page that shows one moment at a time, what came before and after, and a line, and asks whether giving it there would have been right: `y`, `n`, `s` for can't tell, `←` to go back. Fires and possible misses are mixed, so you can't tell which kelve gave. Marks are kept as you go. At the end it says each line's precision, and the misses you agreed with, in `marks-summary.json`. Moments every session starts with aren't marked.
 
-**What it can't show**: whether the agent would have acted differently. After the first fire, the recording is what an agent without the line did. It's for tuning triggers and budgets.
+**What it can't show**: whether the agent would have acted differently. After the first fire, the recording is what an agent without the line did. It's for tuning moments, floors and budgets.
 
 ## Probes
 

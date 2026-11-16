@@ -15,19 +15,23 @@ let w: ReturnType<typeof world>
 let out = ''
 let api: Api
 let pointsFile = ''
+let every: Point[] = []
 beforeAll(async () => {
   w = world()
   out = join(w.root, 'replay')
   replay({ persona: readPersona('example'), files: [fixture], out })
   api = await startApi()
   pointsFile = join(w.root, 'points.json')
-  writeFileSync(pointsFile, JSON.stringify(points(out, { most: 20 })))
+  every = points(out, { most: 20 })
+  // The one mid-turn: the turn's end leaves no request after it to rebuild.
+  writeFileSync(pointsFile, JSON.stringify(every.filter((p) => p.line === 'red-test')))
 }, 60_000)
 afterAll(() => (api.stop(), w.done()))
 
 const copy = () => join(out, 'sessions/7a1c0de0-0000-4e00-8000-00000000f107.jsonl')
 
 test('a replay’s fires at their moments become decision points, with each arm’s words', () => {
+  assert.deepEqual(every.map((p) => p.line), ['red-test', 'done-checked'])
   const ps = json<Point[]>(pointsFile)
   assert.equal(ps.length, 1)
   const p = ps[0]
